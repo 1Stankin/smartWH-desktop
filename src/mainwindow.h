@@ -6,8 +6,10 @@ class QFrame;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QResizeEvent;
 class QListWidget;
 class QStackedWidget;
+class QVBoxLayout;
 
 class MainWindow : public QMainWindow
 {
@@ -27,9 +29,13 @@ signals:
     void globalSearchRequested(const QString &query);
     void currentPageChanged(int index);
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     void updateThemeButton();
     void updateLogo();
+    void setSidebarCompact(bool compact);
 
     QListWidget *m_navigation = nullptr;
     QStackedWidget *m_stack = nullptr;
@@ -38,5 +44,12 @@ private:
     QLineEdit *m_search = nullptr;
     QPushButton *m_themeButton = nullptr;
     QPushButton *m_settingsButton = nullptr;
+    QPushButton *m_sidebarToggle = nullptr;
+    QFrame *m_sidebar = nullptr;
+    QVBoxLayout *m_sidebarLayout = nullptr;
     QLabel *m_logo = nullptr;
+    QLabel *m_brandTitle = nullptr;
+    QLabel *m_brandSubtitle = nullptr;
+    bool m_sidebarCompact = false;
+    bool m_sidebarManuallySet = false;
 };

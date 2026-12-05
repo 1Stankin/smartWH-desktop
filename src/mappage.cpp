@@ -4,52 +4,33 @@
 #include "theme.h"
 #include "ui_mappage.h"
 
+#include <QApplication>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
 #include <QPushButton>
 #include <QStringList>
 #include <QToolTip>
+#include <QTransform>
+
+#include <cmath>
 
 namespace {
 
-struct ViewTransform {
-    qreal scale = 1.0;
-    QPointF offset;
+constexpr qreal mapPadding = 14.0;
+constexpr qreal minZoom = 1.0;
+constexpr qreal maxZoom = 8.0;
+constexpr qreal zoomStep = 1.25;
+constexpr qreal addressZoom = 2.5;
 
-    QPointF map(const QPointF &point) const { return point * scale + offset; }
-
-    QRectF map(const QRectF &rect) const
-    {
-        return QRectF(map(rect.topLeft()), map(rect.bottomRight())).normalized();
-    }
-
-    QPolygonF map(const QPolygonF &polygon) const
-    {
-        QPolygonF result;
-        result.reserve(polygon.size());
-        for (const QPointF &point : polygon)
-            result.append(map(point));
-        return result;
-    }
-};
-
-ViewTransform fitLayout(const QRectF &bounds, const QRect &widgetRect, qreal padding)
+QPointF mousePosition(const QMouseEvent &event)
 {
-    ViewTransform transform;
-    if (bounds.width() <= 0 || bounds.height() <= 0)
-        return transform;
-
-    const QRectF available = QRectF(widgetRect).adjusted(padding, padding, -padding, -padding);
-    if (available.width() <= 0 || available.height() <= 0)
-        return transform;
-
-    transform.scale = qMin(available.width() / bounds.width(),
-                           available.height() / bounds.height());
-    const QPointF logicalCenter = bounds.center();
-    const QPointF screenCenter = available.center();
-    transform.offset = screenCenter - logicalCenter * transform.scale;
-    return transform;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    return event.position();
+#else
+    return event.localPos();
+#endif
 }
 
 QColor withAlpha(QColor color, int alpha)
@@ -82,8 +63,12 @@ void WarehouseMapWidget::setModel(WarehouseMapModel *model)
 
 void WarehouseMapWidget::rebuildLayout()
 {
+    const QRectF previousBounds = m_layout.bounds;
     m_layout = WarehouseLayoutEngine::build(m_model ? m_model->map() : WarehouseMap());
-    update();
+    if (!m_layout.isValid() || previousBounds != m_layout.bounds)
+        resetView();
+    else
+        update();
 }
 
 void WarehouseMapWidget::setSelectedAddress(const QString &address)
@@ -97,6 +82,94 @@ void WarehouseMapWidget::clearSelection()
     m_selectedAddress.clear();
     m_hoveredAddress.clear();
     QToolTip::hideText();
+    update();
+}
+
+bool WarehouseMapWidget::focusAddress(const QString &address)
+{
+    if (!m_model)
+        return false;
+
+    WarehouseCell cell = m_model->cellByAddress(address.trimmed());
+    if (!cell.isValid())
+        cell = m_model->cellByAddress(normalizeAddress(address));
+    if (!cell.isValid())
+        return false;
+
+    for (const LayoutBank &bank : m_layout.banks) {
+        for (const LayoutRack &rack : bank.racks) {
+            if (!rack.addresses.contains(cell.address))
+                continue;
+            m_zoom = qMax(m_zoom, addressZoom);
+            setViewCenter(rack.rect.center());
+            setSelectedAddress(cell.address);
+            emit cellClicked(cell.address);
+            return true;
+        }
+    }
+    return false;
+}
+
+void WarehouseMapWidget::zoomIn()
+{
+    zoomAt(m_zoom * zoomStep, QRectF(rect()).center());
+}
+
+void WarehouseMapWidget::zoomOut()
+{
+    zoomAt(m_zoom / zoomStep, QRectF(rect()).center());
+}
+
+void WarehouseMapWidget::resetView()
+{
+    m_mousePressed = false;
+    m_dragging = false;
+    m_zoom = minZoom;
+    setViewCenter(m_layout.bounds.center());
+}
+
+qreal WarehouseMapWidget::fitScale() const
+{
+    const QRectF bounds = m_layout.bounds;
+    const QRectF available = QRectF(rect()).adjusted(
+        mapPadding, mapPadding, -mapPadding, -mapPadding);
+    if (bounds.isEmpty() || available.isEmpty())
+        return 1.0;
+    return qMin(available.width() / bounds.width(), available.height() / bounds.height());
+}
+
+QTransform WarehouseMapWidget::viewTransform() const
+{
+    const qreal scale = fitScale() * m_zoom;
+    const QPointF offset = QRectF(rect()).center() - m_viewCenter * scale;
+    return QTransform(scale, 0.0, 0.0, scale, offset.x(), offset.y());
+}
+
+void WarehouseMapWidget::zoomAt(qreal zoom, const QPointF &anchor)
+{
+    if (!m_layout.isValid())
+        return;
+    const qreal boundedZoom = qBound(minZoom, zoom, maxZoom);
+    if (boundedZoom == m_zoom)
+        return;
+    if (boundedZoom == minZoom) {
+        resetView();
+        return;
+    }
+    const QPointF logicalAnchor = viewTransform().inverted().map(anchor);
+    m_zoom = boundedZoom;
+    setViewCenter(logicalAnchor - (anchor - QRectF(rect()).center()) / (fitScale() * m_zoom));
+}
+
+void WarehouseMapWidget::setViewCenter(const QPointF &center)
+{
+    const QRectF bounds = m_layout.bounds;
+    m_viewCenter = QPointF(qBound(bounds.left(), center.x(), bounds.right()),
+                           qBound(bounds.top(), center.y(), bounds.bottom()));
+    m_hoveredAddress.clear();
+    QToolTip::hideText();
+    if (!m_dragging)
+        unsetCursor();
     update();
 }
 
@@ -119,7 +192,7 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
         return;
     }
 
-    const ViewTransform view = fitLayout(m_layout.bounds, rect(), 14);
+    const QTransform view = viewTransform();
     const QColor card = Theme::instance().color(Theme::Role::Card);
     const QColor floor = Theme::instance().color(Theme::Role::CardAlt);
     const QColor border = Theme::instance().color(Theme::Role::Border);
@@ -139,15 +212,17 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
                          ? Theme::instance().color(Theme::Role::Border)
                          : card);
     for (const QRectF &aisle : m_layout.aisles)
-        painter.drawRect(view.map(aisle));
+        painter.drawRect(view.mapRect(aisle));
 
     for (const LayoutBank &bank : m_layout.banks) {
         painter.setPen(Qt::NoPen);
         painter.setBrush(withAlpha(muted, Theme::instance().isDark() ? 90 : 70));
-        painter.drawRect(view.map(bank.spine));
+        painter.drawRect(view.mapRect(bank.spine));
 
         for (const LayoutRack &rack : bank.racks) {
-            const QRectF tile = view.map(rack.rect);
+            const QRectF tile = view.mapRect(rack.rect);
+            if (!tile.intersects(QRectF(rect())))
+                continue;
             const bool filled = rack.totalUnits > 0;
             QColor heat = Theme::instance().color(Theme::Role::MapBorder);
             if (filled) {
@@ -220,45 +295,64 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
 
 void WarehouseMapWidget::mousePressEvent(QMouseEvent *event)
 {
-    if (event->button() != Qt::LeftButton) {
+    if (event->button() != Qt::LeftButton || !m_layout.isValid()) {
         QWidget::mousePressEvent(event);
         return;
     }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    const QPointF position = event->position();
-#else
-    const QPointF position = event->localPos();
-#endif
+    m_mousePressed = true;
+    m_pressPosition = mousePosition(*event);
+    m_dragOrigin = m_viewCenter;
+    event->accept();
+}
 
-    const QString address = cellAtPosition(position);
-    if (address.isEmpty()) {
-        QWidget::mousePressEvent(event);
+void WarehouseMapWidget::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() != Qt::LeftButton || !m_mousePressed) {
+        QWidget::mouseReleaseEvent(event);
         return;
     }
-    setSelectedAddress(address);
-    emit cellClicked(address);
+    m_mousePressed = false;
+    if (m_dragging) {
+        m_dragging = false;
+        unsetCursor();
+    } else {
+        const QString address = addressForRack(rackAtPosition(mousePosition(*event)));
+        if (!address.isEmpty()) {
+            setSelectedAddress(address);
+            emit cellClicked(address);
+        }
+    }
+    event->accept();
 }
 
 void WarehouseMapWidget::mouseMoveEvent(QMouseEvent *event)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    const QPointF position = event->position();
-#else
-    const QPointF position = event->localPos();
-#endif
+    const QPointF position = mousePosition(*event);
+    if (m_mousePressed) {
+        const QPointF delta = position - m_pressPosition;
+        if (!m_dragging && delta.manhattanLength() >= QApplication::startDragDistance()) {
+            m_dragging = true;
+            if (m_zoom > minZoom)
+                setCursor(Qt::ClosedHandCursor);
+        }
+        if (m_dragging) {
+            if (m_zoom > minZoom)
+                setViewCenter(m_dragOrigin - delta / (fitScale() * m_zoom));
+            event->accept();
+            return;
+        }
+    }
 
-    const ViewTransform view = fitLayout(m_layout.bounds, rect(), 14);
-    const QPointF logical = (position - view.offset) / view.scale;
-    const LayoutRack *rack = m_layout.rackAtPoint(logical);
-    const QString address = rack ? rack->primary.address : QString();
+    const LayoutRack *rack = rackAtPosition(position);
+    const QString address = addressForRack(rack);
 
     if (address != m_hoveredAddress) {
         m_hoveredAddress = address;
         setCursor(address.isEmpty() ? Qt::ArrowCursor : Qt::PointingHandCursor);
         if (rack) {
             QString text = tr("%1\nЗона %2")
-                               .arg(rack->primary.address, rack->zone);
+                               .arg(address, rack->zone);
             if (rack->aisle != QStringLiteral("—"))
                 text += tr(" · проход %1").arg(rack->aisle);
             text += tr("\nЗанято %1 из %2 ед. (%3%)")
@@ -289,25 +383,41 @@ void WarehouseMapWidget::mouseMoveEvent(QMouseEvent *event)
     QWidget::mouseMoveEvent(event);
 }
 
+void WarehouseMapWidget::wheelEvent(QWheelEvent *event)
+{
+    const int delta = event->angleDelta().y();
+    if (!(event->modifiers() & Qt::ControlModifier) || delta == 0 || !m_layout.isValid()) {
+        QWidget::wheelEvent(event);
+        return;
+    }
+    zoomAt(m_zoom * std::pow(zoomStep, delta / 120.0), event->position());
+    event->accept();
+}
+
 void WarehouseMapWidget::leaveEvent(QEvent *event)
 {
     m_hoveredAddress.clear();
-    setCursor(Qt::ArrowCursor);
+    if (!m_dragging)
+        unsetCursor();
     QToolTip::hideText();
     update();
     QWidget::leaveEvent(event);
 }
 
-QString WarehouseMapWidget::cellAtPosition(const QPointF &position) const
+const LayoutRack *WarehouseMapWidget::rackAtPosition(const QPointF &position) const
 {
     if (!m_layout.isValid())
+        return nullptr;
+    return m_layout.rackAtPoint(viewTransform().inverted().map(position));
+}
+
+QString WarehouseMapWidget::addressForRack(const LayoutRack *rack) const
+{
+    if (!rack)
         return {};
-    const ViewTransform view = fitLayout(m_layout.bounds, rect(), 14);
-    if (view.scale <= 0)
-        return {};
-    const QPointF logical = (position - view.offset) / view.scale;
-    const LayoutRack *rack = m_layout.rackAtPoint(logical);
-    return rack ? rack->primary.address : QString();
+    if (rack->addresses.contains(m_selectedAddress, Qt::CaseInsensitive))
+        return m_selectedAddress;
+    return rack->primary.address;
 }
 
 MapPage::MapPage(QWidget *parent)
@@ -320,9 +430,23 @@ MapPage::MapPage(QWidget *parent)
     connect(m_ui->placeButton, &QPushButton::clicked, this, &MapPage::placeRequested);
     connect(m_ui->moveButton, &QPushButton::clicked, this, &MapPage::moveRequested);
     connect(m_ui->pickButton, &QPushButton::clicked, this, &MapPage::pickRequested);
-    connect(m_ui->warehouseMap, &WarehouseMapWidget::cellClicked, this, &MapPage::cellSelected);
+    connect(m_ui->addressSearch, &QLineEdit::returnPressed, this, &MapPage::findAddress);
+    connect(m_ui->findAddressButton, &QPushButton::clicked, this, &MapPage::findAddress);
+    connect(m_ui->addressSearch, &QLineEdit::textChanged, m_ui->addressResult, &QLabel::hide);
+    connect(m_ui->zoomInButton, &QPushButton::clicked,
+            m_ui->warehouseMap, &WarehouseMapWidget::zoomIn);
+    connect(m_ui->zoomOutButton, &QPushButton::clicked,
+            m_ui->warehouseMap, &WarehouseMapWidget::zoomOut);
+    connect(m_ui->resetViewButton, &QPushButton::clicked,
+            m_ui->warehouseMap, &WarehouseMapWidget::resetView);
+    connect(m_ui->warehouseMap, &WarehouseMapWidget::cellClicked, this,
+            [this](const QString &address) {
+                m_ui->addressResult->hide();
+                emit cellSelected(address);
+            });
     connect(&Theme::instance(), &Theme::changed, this, &MapPage::updateLegendStyles);
 
+    m_ui->addressResult->hide();
     updateLegendStyles();
 }
 
@@ -345,7 +469,7 @@ void MapPage::clearSelection()
     m_cell = {};
     m_ui->warehouseMap->clearSelection();
     m_ui->CellCode->setText(tr("—"));
-    m_ui->cellMetadata->setText(tr("Нажмите на ячейку карты"));
+    m_ui->cellMetadata->setText(tr("Выберите ячейку на карте или найдите её по адресу"));
     m_ui->totalValue->setText(tr("—"));
     m_ui->positionsValue->setText(tr("—"));
     m_ui->capacityValue->setText(tr("—"));
@@ -366,6 +490,25 @@ void MapPage::setBusy(bool busy)
 {
     m_ui->refreshButton->setEnabled(!busy);
     m_ui->warehouseMap->setEnabled(!busy);
+    m_ui->addressSearch->setEnabled(!busy);
+    m_ui->findAddressButton->setEnabled(!busy);
+    m_ui->zoomInButton->setEnabled(!busy);
+    m_ui->zoomOutButton->setEnabled(!busy);
+    m_ui->resetViewButton->setEnabled(!busy);
+}
+
+void MapPage::findAddress()
+{
+    const QString address = m_ui->addressSearch->text().trimmed();
+    if (m_ui->warehouseMap->focusAddress(address)) {
+        m_ui->addressResult->hide();
+        return;
+    }
+
+    m_ui->addressResult->setText(address.isEmpty() ? tr("Введите адрес ячейки.")
+                                                  : tr("Ячейка с таким адресом не найдена."));
+    m_ui->addressResult->show();
+    m_ui->addressSearch->setFocus();
 }
 
 void MapPage::updateDetails()

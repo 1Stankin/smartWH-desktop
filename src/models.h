@@ -3,6 +3,7 @@
 #include "types.h"
 
 #include <QAbstractTableModel>
+#include <QHash>
 #include <QObject>
 
 class ProductTableModel : public QAbstractTableModel
@@ -13,6 +14,7 @@ public:
     explicit ProductTableModel(QObject *parent = nullptr);
 
     void setProducts(const QList<Product> &products);
+    void setStockTotals(const QHash<QString, int> &totals);
     QList<Product> products() const { return m_products; }
     Product productAt(int row) const;
     int rowForSku(const QString &sku) const;

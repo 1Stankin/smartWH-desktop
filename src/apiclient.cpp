@@ -13,7 +13,14 @@ ApiClient::ApiClient(AppConfig *config, QObject *parent)
     : QObject(parent)
     , m_config(config)
     , m_network(new QNetworkAccessManager(this))
+    , m_baseUrl(config->baseUrl())
 {
+    connect(m_config, &AppConfig::changed, this, [this] {
+        if (m_baseUrl != m_config->baseUrl()) {
+            m_baseUrl = m_config->baseUrl();
+            ++m_serverGeneration;
+        }
+    });
 }
 
 QNetworkReply *ApiClient::get(const QString &path, const QUrlQuery &query)
@@ -123,7 +130,7 @@ QNetworkReply *ApiClient::send(const QByteArray &verb, const QString &path, cons
 
 QUrl ApiClient::endpoint(const QString &path) const
 {
-    QString base = m_config->baseUrl().trimmed();
+    QString base = m_baseUrl.trimmed();
     while (base.endsWith(QLatin1Char('/')))
         base.chop(1);
     QString suffix = path;
@@ -148,7 +155,9 @@ QNetworkRequest ApiClient::makeRequest(const QUrl &url) const
 
 void ApiClient::track(QNetworkReply *reply)
 {
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = serverGeneration()] {
+        if (generation != serverGeneration())
+            return;
         const bool hasResponse = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
         emit connectionStateChanged(hasResponse);
     });

@@ -158,6 +158,31 @@
     </widget>
    </item>
    <item>
+    <widget class="QWidget" name="placementSuggestions" native="true">
+     <layout class="QVBoxLayout" name="placementSuggestionsLayout">
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item>
+       <widget class="QLabel" name="suggestionsStatus">
+        <property name="styleRole" stdset="0">
+         <string notr="true">Muted</string>
+        </property>
+        <property name="wordWrap"><bool>true</bool></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="suggestions">
+        <property name="accessibleName">
+         <string>Подходящие ячейки для размещения</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <widget class="QDialogButtonBox" name="buttons">
      <property name="standardButtons">
       <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>

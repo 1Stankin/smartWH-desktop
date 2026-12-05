@@ -40,6 +40,7 @@ public:
     void setConnectionState(bool online);
 
 signals:
+    void refreshRequested();
     void journalRequested();
 
 protected:

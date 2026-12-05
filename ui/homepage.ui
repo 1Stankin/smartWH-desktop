@@ -27,27 +27,54 @@
     <number>24</number>
    </property>
    <item>
-    <layout class="QVBoxLayout" name="homeHeading">
-     <property name="spacing">
-      <number>3</number>
-     </property>
+    <layout class="QHBoxLayout" name="headerLayout">
      <item>
-      <widget class="QLabel" name="greetingLabel">
-       <property name="styleRole" stdset="0">
-        <string notr="true">PageTitle</string>
+      <layout class="QVBoxLayout" name="homeHeading">
+       <property name="spacing">
+        <number>3</number>
        </property>
-       <property name="text">
-        <string>Добрый день</string>
-       </property>
-      </widget>
+       <item>
+        <widget class="QLabel" name="greetingLabel">
+         <property name="styleRole" stdset="0">
+          <string notr="true">PageTitle</string>
+         </property>
+         <property name="text">
+          <string>Добрый день</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="dateLabel">
+         <property name="styleRole" stdset="0">
+          <string notr="true">PageSubtitle</string>
+         </property>
+         <property name="text">
+          <string>Склад №1 · %1</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
      </item>
      <item>
-      <widget class="QLabel" name="dateLabel">
-       <property name="styleRole" stdset="0">
-        <string notr="true">PageSubtitle</string>
+      <spacer name="headerSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
        </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="refreshAllButton">
        <property name="text">
-        <string>Склад №1 · %1</string>
+        <string>Обновить</string>
+       </property>
+       <property name="variant" stdset="0">
+        <string notr="true">secondary</string>
        </property>
       </widget>
      </item>

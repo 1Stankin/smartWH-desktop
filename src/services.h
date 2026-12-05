@@ -3,8 +3,12 @@
 #include "types.h"
 
 #include <QObject>
+#include <QSet>
+#include <optional>
 
 class ApiClient;
+
+enum class RefreshMode { Normal, AfterMutation };
 
 class WarehouseService : public QObject
 {
@@ -13,8 +17,8 @@ class WarehouseService : public QObject
 public:
     explicit WarehouseService(ApiClient *api, QObject *parent = nullptr);
 
-    void loadState();
-    void searchProducts(const QString &query = QString());
+    void loadState(RefreshMode mode = RefreshMode::Normal);
+    void loadProducts();
 
 signals:
     void stateLoaded(const WarehouseMap &map);
@@ -22,9 +26,13 @@ signals:
     void requestFailed(const QString &title, const QString &message);
 
 private:
+    void loadProductsPage(quint64 generation, int offset);
     ApiClient *m_api = nullptr;
-    bool m_stateLoading = false;
-    quint64 m_productsRequest = 0;
+    std::optional<quint64> m_stateLoading;
+    bool m_stateRefreshPending = false;
+    std::optional<quint64> m_productsLoading;
+    QList<Product> m_products;
+    QSet<QString> m_productSkus;
 };
 
 class TaskService : public QObject
@@ -34,7 +42,7 @@ class TaskService : public QObject
 public:
     explicit TaskService(ApiClient *api, QObject *parent = nullptr);
 
-    void loadTasks(const QString &statusKey = QString());
+    void loadTasks(RefreshMode mode = RefreshMode::Normal);
     void createTask(const TaskDraft &draft);
     void confirmTask(const QString &taskId, const QString &scannedCode, int actualQuantity);
     void cancelTask(const QString &taskId);
@@ -50,7 +58,8 @@ signals:
 
 private:
     ApiClient *m_api = nullptr;
-    bool m_tasksLoading = false;
+    std::optional<quint64> m_tasksLoading;
+    bool m_tasksRefreshPending = false;
 };
 
 class LogService : public QObject
@@ -60,7 +69,7 @@ class LogService : public QObject
 public:
     explicit LogService(ApiClient *api, QObject *parent = nullptr);
 
-    void loadLog(int limit = 100);
+    void loadLog(RefreshMode mode = RefreshMode::Normal);
 
 signals:
     void logLoaded(const QList<LogEntry> &entries);
@@ -68,5 +77,6 @@ signals:
 
 private:
     ApiClient *m_api = nullptr;
-    bool m_logLoading = false;
+    std::optional<quint64> m_logLoading;
+    bool m_logRefreshPending = false;
 };

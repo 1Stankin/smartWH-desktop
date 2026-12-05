@@ -22,7 +22,6 @@ class StockTableModel;
 class TaskTableModel;
 class LogTableModel;
 class WarehouseMapModel;
-class QTimer;
 
 class MainController : public QObject
 {
@@ -36,15 +35,12 @@ public:
 private:
     void buildUi();
     void connectSignals();
-    void startPolling();
-    void refreshCurrentPage(int index);
     void loadAll();
+    void clearWarehouse();
     void refreshProducts();
     void applyProductFilter(const QString &query);
-    void refreshTasks();
     void applyTaskFilter();
     void updateHomeMetrics();
-    void refreshLog();
     void updateStockForProduct(const QString &sku);
     void openTaskDialog(const TaskDraft &preset,
                         const QHash<QString, int> &availableAtSource = {});
@@ -76,12 +72,12 @@ private:
     TasksPage *m_tasksPage = nullptr;
     JournalPage *m_journalPage = nullptr;
 
-    QTimer *m_stateTimer = nullptr;
-    QTimer *m_taskTimer = nullptr;
-    QTimer *m_logTimer = nullptr;
-
     QList<Product> m_allProducts;
     QList<Task> m_allTasks;
+    QHash<QString, int> m_stockTotals;
+    quint64 m_serverGeneration = 0;
+    bool m_stateReady = false;
+    bool m_productsReady = false;
     int m_productCount = 0;
     int m_cellCount = 0;
     int m_occupiedCount = 0;
@@ -92,7 +88,6 @@ private:
     QString m_selectedProductSku;
     QString m_selectedStockAddress;
     QString m_taskFilter;
-    int m_currentPage = 0;
     QString m_taskToSelect;
     WarehouseCell m_selectedCell;
     QString m_lastError;
