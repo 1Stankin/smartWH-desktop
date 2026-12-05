@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.h"
+#include "warehouselayout.h"
 
 #include <QPointF>
 #include <QWidget>
@@ -33,9 +34,11 @@ protected:
     void leaveEvent(QEvent *event) override;
 
 private:
+    void rebuildLayout();
     QString cellAtPosition(const QPointF &position) const;
 
     WarehouseMapModel *m_model = nullptr;
+    MapLayout m_layout;
     QString m_selectedAddress;
     QString m_hoveredAddress;
 };
@@ -56,6 +59,7 @@ public:
 signals:
     void cellSelected(const QString &address);
     void placeRequested();
+    void moveRequested();
     void pickRequested();
     void refreshRequested();
 
@@ -79,6 +83,7 @@ private:
     QListWidget *m_products = nullptr;
     QPushButton *m_refresh = nullptr;
     QPushButton *m_place = nullptr;
+    QPushButton *m_move = nullptr;
     QPushButton *m_pick = nullptr;
     WarehouseCell m_cell;
 };

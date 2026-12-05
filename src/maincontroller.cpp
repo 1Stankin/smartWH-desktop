@@ -152,6 +152,18 @@ void MainController::connectSignals()
         preset.fromAddress = m_selectedStockAddress;
         openTaskDialog(preset, available);
     });
+    connect(m_productsPage, &ProductsPage::moveRequested, this, [this] {
+        if (m_selectedProductSku.isEmpty() || m_selectedStockAddress.isEmpty())
+            return;
+        const QHash<QString, int> available = availabilityForAddress(m_selectedStockAddress);
+        if (available.value(m_selectedProductSku, 0) <= 0)
+            return;
+        TaskDraft preset;
+        preset.type = TaskType::Move;
+        preset.sku = m_selectedProductSku;
+        preset.fromAddress = m_selectedStockAddress;
+        openTaskDialog(preset, available);
+    });
 
     connect(m_mapPage, &MapPage::refreshRequested, m_warehouse, &WarehouseService::loadState);
     connect(m_mapPage, &MapPage::cellSelected, this, [this](const QString &address) {
@@ -175,6 +187,20 @@ void MainController::connectSignals()
             return;
         TaskDraft preset;
         preset.type = TaskType::Pick;
+        preset.sku = available.contains(m_selectedProductSku)
+            ? m_selectedProductSku
+            : m_selectedCell.rows.first().sku;
+        preset.fromAddress = m_selectedCell.address;
+        openTaskDialog(preset, available);
+    });
+    connect(m_mapPage, &MapPage::moveRequested, this, [this] {
+        if (!m_selectedCell.isValid() || m_selectedCell.total <= 0)
+            return;
+        const QHash<QString, int> available = availabilityForAddress(m_selectedCell.address);
+        if (available.isEmpty())
+            return;
+        TaskDraft preset;
+        preset.type = TaskType::Move;
         preset.sku = available.contains(m_selectedProductSku)
             ? m_selectedProductSku
             : m_selectedCell.rows.first().sku;

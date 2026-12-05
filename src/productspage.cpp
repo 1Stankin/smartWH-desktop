@@ -114,21 +114,28 @@ ProductsPage::ProductsPage(QWidget *parent)
     m_stock->horizontalHeader()->setHighlightSections(false);
     m_stock->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 
-    auto *stockFooter = new QHBoxLayout;
     m_stockSummary = new QLabel(tr("Всего: —   Адресов: —"));
     m_stockSummary->setObjectName(QStringLiteral("Muted"));
+
+    auto *stockFooter = new QHBoxLayout;
+    stockFooter->addStretch();
     m_place = new QPushButton(tr("Разместить"));
     m_place->setProperty("variant", QStringLiteral("secondary"));
+    m_move = new QPushButton(tr("Переместить"));
+    m_move->setProperty("variant", QStringLiteral("secondary"));
+    m_move->setToolTip(tr("Переместить товар из выбранной ячейки"));
     m_pick = new QPushButton(tr("Отобрать"));
     m_place->setEnabled(false);
+    m_move->setEnabled(false);
     m_pick->setEnabled(false);
 
-    stockFooter->addWidget(m_stockSummary, 1);
     stockFooter->addWidget(m_place);
+    stockFooter->addWidget(m_move);
     stockFooter->addWidget(m_pick);
 
     stockLayout->addLayout(stockHeader);
     stockLayout->addWidget(m_stockSubtitle);
+    stockLayout->addWidget(m_stockSummary);
     stockLayout->addWidget(m_stock, 1);
     stockLayout->addLayout(stockFooter);
 
@@ -150,6 +157,7 @@ ProductsPage::ProductsPage(QWidget *parent)
     });
     connect(m_refresh, &QPushButton::clicked, this, &ProductsPage::refreshRequested);
     connect(m_place, &QPushButton::clicked, this, &ProductsPage::placeRequested);
+    connect(m_move, &QPushButton::clicked, this, &ProductsPage::moveRequested);
     connect(m_pick, &QPushButton::clicked, this, &ProductsPage::pickRequested);
     connect(m_stock, &QTableView::doubleClicked, this, [this] {
         if (m_pick->isEnabled())
@@ -312,6 +320,8 @@ QString ProductsPage::searchQuery() const
 
 void ProductsPage::updateActions()
 {
+    const bool hasStockAddress = m_hasProduct && !selectedStockAddress().isEmpty();
     m_place->setEnabled(m_hasProduct);
-    m_pick->setEnabled(m_hasProduct && !selectedStockAddress().isEmpty());
+    m_move->setEnabled(hasStockAddress);
+    m_pick->setEnabled(hasStockAddress);
 }

@@ -41,6 +41,7 @@ signals:
     void stockSelectionChanged(const QString &address);
     void pickRequested();
     void placeRequested();
+    void moveRequested();
     void refreshRequested();
 
 private:
@@ -55,6 +56,7 @@ private:
     QPushButton *m_refresh = nullptr;
     QPushButton *m_pick = nullptr;
     QPushButton *m_place = nullptr;
+    QPushButton *m_move = nullptr;
     QTimer *m_debounce = nullptr;
     bool m_hasProduct = false;
 };

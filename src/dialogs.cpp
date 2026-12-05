@@ -171,7 +171,7 @@ void TaskDialog::accept()
                              tr("Адреса источника и назначения должны различаться."));
         return;
     }
-    if (result.type == TaskType::Pick) {
+    if (taskTypeHasSource(result.type) && !m_availableAtSource.isEmpty()) {
         const int available = m_availableAtSource.value(result.sku, 0);
         if (available <= 0) {
             QMessageBox::warning(this, tr("Новое задание"),
@@ -193,17 +193,20 @@ void TaskDialog::updateAddressFields()
     const bool source = taskTypeHasSource(type);
     const bool target = taskTypeHasTarget(type);
 
+    const bool sourceLimited = taskTypeHasSource(type) && !m_availableAtSource.isEmpty();
     m_from->setEnabled(source);
     m_to->setEnabled(target);
-    m_from->setReadOnly(type == TaskType::Pick && !m_availableAtSource.isEmpty());
-    m_from->setToolTip(m_from->isReadOnly()
-                           ? tr("Адрес отбора задан выбранной ячейкой")
+    m_from->setReadOnly(sourceLimited);
+    m_from->setToolTip(sourceLimited
+                           ? tr("Адрес источника задан выбранной ячейкой")
                            : QString());
     m_to->setToolTip({});
 
-    if (type == TaskType::Pick) {
-        m_from->setPlaceholderText(tr("Адрес отбора задан выбранной ячейкой"));
-        m_to->setPlaceholderText(tr("Не используется"));
+    if (sourceLimited) {
+        m_from->setPlaceholderText(tr("Адрес источника задан выбранной ячейкой"));
+        m_to->setPlaceholderText(type == TaskType::Pick
+                                     ? tr("Не используется")
+                                     : tr("Куда, например A-1-2"));
     } else if (type == TaskType::Place) {
         m_from->setPlaceholderText(tr("Не используется"));
         m_to->setPlaceholderText(tr("Куда разместить, например A-1-1"));
@@ -218,13 +221,12 @@ void TaskDialog::updateProductList()
     const TaskType type = taskTypeFromKey(m_type->currentData().toString());
     const QString previous = m_product->currentData().toString();
 
+    const bool sourceLimited = taskTypeHasSource(type) && !m_availableAtSource.isEmpty();
     const QSignalBlocker blocker(m_product);
     m_product->clear();
     for (const Product &product : m_products) {
-        if (type == TaskType::Pick
-            && m_availableAtSource.value(product.sku, 0) <= 0) {
+        if (sourceLimited && m_availableAtSource.value(product.sku, 0) <= 0)
             continue;
-        }
         m_product->addItem(productLabel(product), product.sku);
     }
 
@@ -244,7 +246,8 @@ void TaskDialog::updateAvailability()
     const TaskType type = taskTypeFromKey(m_type->currentData().toString());
     const QString sku = m_product->currentData().toString();
 
-    if (type != TaskType::Pick) {
+    const bool sourceLimited = taskTypeHasSource(type) && !m_availableAtSource.isEmpty();
+    if (!sourceLimited) {
         m_availability->setVisible(false);
         m_quantity->setMaximum(100000);
         m_ok->setEnabled(!sku.isEmpty());

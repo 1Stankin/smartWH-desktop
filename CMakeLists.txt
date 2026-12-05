@@ -36,6 +36,8 @@ set(PROJECT_SOURCES
     src/productspage.cpp
     src/mappage.h
     src/mappage.cpp
+    src/warehouselayout.h
+    src/warehouselayout.cpp
     src/taskspage.h
     src/taskspage.cpp
     src/journalpage.h
