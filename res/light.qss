@@ -122,16 +122,6 @@ QLabel#ConnectionPill[state="pending"] {
     color: #666666;
 }
 
-QToolButton#ThemeButton {
-    background: transparent;
-    border: none;
-    border-radius: 10px;
-}
-
-QToolButton#ThemeButton:hover {
-    background-color: #FDECEC;
-}
-
 QFrame#Card {
     background-color: #FFFFFF;
     border: 1px solid #E6E6E6;
@@ -233,7 +223,13 @@ QPushButton[variant="secondary"] {
     font-weight: 600;
 }
 
-QPushButton[variant="secondary"]:hover {
+QPushButton#ThemeButton {
+    padding: 0;
+    outline: 0;
+}
+
+QPushButton[variant="secondary"]:hover,
+QPushButton#ThemeButton:focus {
     background-color: #FDECEC;
     border: 1px solid #E6B5B5;
 }
