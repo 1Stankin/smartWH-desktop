@@ -14,6 +14,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QListView>
+#include <QDialogButtonBox>
+#include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
@@ -64,8 +67,16 @@ public:
                     }
                     reply(socket, QJsonObject{{"count", productCount}, {"products", rows}});
                 } else if (url.path() == QStringLiteral("/tasks")) {
-                    reply(socket, QJsonObject{{"tasks", QJsonArray{QJsonObject{
-                        {"id", 1}, {"status", "new"}, {"sku", taskSku}, {"qty", 1}}}}});
+                    QJsonArray tasks;
+                    if (taskVisible)
+                        tasks.append(QJsonObject{{"id", 1}, {"status", taskStatus}, {"sku", taskSku}, {"qty", 1}});
+                    reply(socket, QJsonObject{{"tasks", tasks}});
+                } else if (request.startsWith("DELETE /tasks/1 ")) {
+                    taskVisible = false;
+                    QJsonObject result{{"ok", true}, {"deleted", 1}, {"already", alreadyDeleted}};
+                    if (!alreadyDeleted)
+                        result.insert("status", taskStatus);
+                    reply(socket, result);
                 } else if (url.path() == QStringLiteral("/tasks/1/confirm")) {
                     --quantity;
                     reply(socket, QJsonObject{{"ok", true}, {"moved", 1}});
@@ -106,6 +117,9 @@ public:
     bool holdState = false;
     int quantity = 7;
     int productCount = 1;
+    bool taskVisible = true;
+    bool alreadyDeleted = false;
+    QString taskStatus = QStringLiteral("new");
     QString taskSku = QStringLiteral("OLD");
     QHash<QString, int> requests;
     QList<int> offsets;
@@ -233,6 +247,58 @@ private slots:
         QCOMPARE(sku, QStringLiteral("SKU-0"));
     }
 
+    void placementProductPickerStaysOpenWhileSuggestionsArrive()
+    {
+        WarehouseServer server;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        ApiClient api(&config);
+        QList<Product> products;
+        for (int i = 0; i < 100; ++i) {
+            Product product;
+            product.sku = QStringLiteral("SKU-%1").arg(i);
+            product.name = QStringLiteral("Товар %1").arg(i);
+            products.append(product);
+        }
+        TaskDialog dialog(products, {}, {}, {}, nullptr, &api);
+        dialog.show();
+        auto *product = dialog.findChild<QComboBox *>(QStringLiteral("product"));
+        auto *suggestions = dialog.findChild<QComboBox *>(QStringLiteral("suggestions"));
+        QVERIFY(product);
+        QVERIFY(suggestions);
+        QTest::mouseClick(product, Qt::LeftButton);
+        auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(picker && picker != &dialog);
+        auto *search = picker->findChild<QLineEdit *>();
+        auto *list = picker->findChild<QListView *>();
+        QVERIFY(list);
+        QVERIFY(search);
+        QCOMPARE(list->model()->rowCount(), 100);
+        QTRY_VERIFY(server.pendingSuggestion);
+        server.replySuggestion(server.pendingSuggestion, QStringLiteral("A-1-2"));
+        QTRY_COMPARE(suggestions->count(), 2);
+        QCOMPARE(QApplication::activeModalWidget(), picker);
+        QTest::keyClicks(search, "sku-85");
+        QCOMPARE(list->model()->rowCount(), 1);
+        QTest::keyClick(search, Qt::Key_Return);
+        QCOMPARE(dialog.draft().sku, QStringLiteral("SKU-85"));
+
+        QTest::keyClick(product, Qt::Key_Space);
+        picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(picker && picker != &dialog);
+        list = picker->findChild<QListView *>();
+        QVERIFY(list);
+        const QModelIndex next = list->model()->index(86, 0);
+        list->scrollTo(next);
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          list->visualRect(next).center());
+        auto *buttons = picker->findChild<QDialogButtonBox *>();
+        QVERIFY(buttons);
+        QTest::mouseClick(buttons->button(QDialogButtonBox::Ok), Qt::LeftButton);
+        QCOMPARE(dialog.draft().sku, QStringLiteral("SKU-86"));
+    }
+
     void placementUsesTheLatestQuantity()
     {
         WarehouseServer server;
@@ -264,6 +330,61 @@ private slots:
         suggestions->setCurrentIndex(1);
         emit suggestions->activated(1);
         QCOMPARE(dialog.draft().toAddress, QStringLiteral("A-1-2"));
+    }
+
+    void deleteSelectedTask_data()
+    {
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<bool>("already");
+        QTest::newRow("new") << QStringLiteral("new") << false;
+        QTest::newRow("done") << QStringLiteral("done") << false;
+        QTest::newRow("cancelled") << QStringLiteral("cancelled") << false;
+        QTest::newRow("already-deleted") << QStringLiteral("done") << true;
+    }
+
+    void deleteSelectedTask()
+    {
+        QFETCH(QString, status);
+        QFETCH(bool, already);
+        WarehouseServer server;
+        server.taskStatus = status;
+        server.alreadyDeleted = already;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        config.save();
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+        window.setCurrentPage(3);
+
+        auto *table = window.findChild<QTableView *>(QStringLiteral("TasksTable"));
+        auto *remove = window.findChild<QPushButton *>(QStringLiteral("deleteButton"));
+        QVERIFY(table);
+        QVERIFY(remove);
+        QTRY_COMPARE(table->model()->rowCount(), 1);
+        table->selectRow(0);
+        QVERIFY(remove->isEnabled());
+        for (auto answer : {QMessageBox::No, QMessageBox::Yes}) {
+            QTimer::singleShot(0, &window, [answer] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                QVERIFY(box);
+                auto *button = box->button(answer);
+                if (!button)
+                    box->reject();
+                QVERIFY(button);
+                button->click();
+            });
+            remove->click();
+            if (answer == QMessageBox::No) {
+                QCOMPARE(table->model()->rowCount(), 1);
+                QCOMPARE(server.requests.value(QStringLiteral("/tasks/1")), 0);
+            }
+        }
+        QTRY_COMPARE(table->model()->rowCount(), 0);
+        QCOMPARE(server.requests.value(QStringLiteral("/tasks/1")), 1);
+        QVERIFY(!remove->isEnabled());
     }
 
     void switchingServerDiscardsDelayedPreviousSnapshot()

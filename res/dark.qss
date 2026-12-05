@@ -29,11 +29,6 @@ QLabel#BrandTitle {
     font-weight: 700;
 }
 
-QLabel#BrandSubtitle {
-    color: #B0B0B0;
-    font-size: 11px;
-}
-
 QListWidget#Navigation {
     background: transparent;
     border: none;

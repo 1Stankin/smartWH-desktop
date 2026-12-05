@@ -28,6 +28,7 @@ signals:
     void filterChanged(const QString &statusKey);
     void refreshRequested(const QString &statusKey);
     void confirmRequested(const QString &taskId);
+    void deleteRequested(const QString &taskId);
     void cancelRequested(const QString &taskId);
 
 private:
@@ -39,5 +40,6 @@ private:
     TaskTableModel *m_model = nullptr;
     QLabel *m_count = nullptr;
     QPushButton *m_confirm = nullptr;
+    QPushButton *m_delete = nullptr;
     QPushButton *m_cancel = nullptr;
 };

@@ -48,6 +48,13 @@ QNetworkReply *ApiClient::patch(const QString &path, const QJsonObject &body)
     return send("PATCH", path, QJsonDocument(body).toJson(QJsonDocument::Compact));
 }
 
+QNetworkReply *ApiClient::deleteResource(const QString &path)
+{
+    QNetworkReply *reply = m_network->deleteResource(makeRequest(endpoint(path)));
+    track(reply);
+    return reply;
+}
+
 bool ApiClient::isSuccess(QNetworkReply *reply)
 {
     if (!reply || reply->error() != QNetworkReply::NoError)

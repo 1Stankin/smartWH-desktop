@@ -67,7 +67,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_sidebar = ui.Sidebar;
     m_sidebarLayout = ui.sidebarLayout;
     m_logo = ui.BrandLogo;
-    m_brandText = ui.brandText;
+    m_brandTitle = ui.BrandTitle;
 
     statusBar()->showMessage(tr("Готово"));
     connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
@@ -142,7 +142,7 @@ void MainWindow::setSidebarCompact(bool compact)
     m_sidebar->setFixedWidth(compact ? CompactSidebarWidth : ExpandedSidebarWidth);
     const int horizontalMargin = compact ? 10 : 16;
     m_sidebarLayout->setContentsMargins(horizontalMargin, 22, horizontalMargin, 16);
-    m_brandText->setVisible(!compact);
+    m_brandTitle->setVisible(!compact);
     m_navigation->setProperty("compact", compact);
     m_navigation->style()->unpolish(m_navigation);
     m_navigation->style()->polish(m_navigation);

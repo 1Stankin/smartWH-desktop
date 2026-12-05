@@ -18,6 +18,7 @@ TasksPage::TasksPage(QWidget *parent)
     m_filter = ui.statusFilter;
     m_count = ui.taskCount;
     m_tasks = ui.TasksTable;
+    m_delete = ui.deleteButton;
     m_cancel = ui.cancelButton;
     m_confirm = ui.confirmButton;
 
@@ -38,6 +39,11 @@ TasksPage::TasksPage(QWidget *parent)
         const Task task = selectedTask();
         if (!task.id.isEmpty())
             emit confirmRequested(task.id);
+    });
+    connect(m_delete, &QPushButton::clicked, this, [this] {
+        const Task task = selectedTask();
+        if (!task.id.isEmpty())
+            emit deleteRequested(task.id);
     });
     connect(m_cancel, &QPushButton::clicked, this, [this] {
         const Task task = selectedTask();
@@ -108,4 +114,5 @@ void TasksPage::updateActions()
     const bool isNew = !task.id.isEmpty() && task.status == TaskStatus::New;
     m_confirm->setEnabled(isNew);
     m_cancel->setEnabled(isNew);
+    m_delete->setEnabled(!task.id.isEmpty());
 }

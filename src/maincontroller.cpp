@@ -190,6 +190,8 @@ void MainController::connectSignals()
     });
     connect(m_tasksPage, &TasksPage::confirmRequested,
             this, &MainController::openConfirmDialog);
+    connect(m_tasksPage, &TasksPage::deleteRequested,
+            this, &MainController::deleteTask);
     connect(m_tasksPage, &TasksPage::cancelRequested,
             this, &MainController::cancelTask);
     connect(m_journalPage, &JournalPage::refreshRequested, this, [this] {
@@ -267,6 +269,14 @@ void MainController::connectSignals()
                 m_tasksService->loadTasks(RefreshMode::AfterMutation);
                 m_warehouse->loadState(RefreshMode::AfterMutation);
                 m_logService->loadLog(RefreshMode::AfterMutation);
+            });
+    connect(m_tasksService, &TaskService::taskDeleted, this,
+            [this](const QString &taskId, bool already) {
+                m_window->showStatusMessage(
+                    (already ? tr("Задание #%1 уже удалено") : tr("Задание #%1 удалено"))
+                        .arg(taskId), 5000);
+                m_tasksService->loadTasks(RefreshMode::AfterMutation);
+                m_warehouse->loadState(RefreshMode::AfterMutation);
             });
     connect(m_tasksService, &TaskService::taskCancelled, this,
             [this](const QString &taskId, bool already, const QString &message) {
@@ -514,6 +524,26 @@ void MainController::cancelTask(const QString &taskId)
 
     m_tasksService->cancelTask(task.id);
     m_window->showStatusMessage(tr("Отменяю задание…"), 3000);
+}
+
+void MainController::deleteTask(const QString &taskId)
+{
+    if (m_taskModel->rowForId(taskId) < 0)
+        return;
+
+    QMessageBox box(QMessageBox::Question, tr("Удаление задания"),
+                    tr("Удалить задание #%1?").arg(taskId),
+                    QMessageBox::Yes | QMessageBox::No, m_window);
+    box.setInformativeText(tr("Остатки и записи в журнале сохранятся. Восстановить задание нельзя."));
+    box.setDefaultButton(QMessageBox::No);
+    box.button(QMessageBox::Yes)->setText(tr("Удалить"));
+    box.button(QMessageBox::No)->setText(tr("Оставить"));
+    const quint64 generation = m_api->serverGeneration();
+    if (box.exec() != QMessageBox::Yes || generation != m_api->serverGeneration())
+        return;
+
+    m_tasksService->deleteTask(taskId);
+    m_window->showStatusMessage(tr("Удаляю задание…"), 3000);
 }
 
 bool MainController::validateDraft(const TaskDraft &draft, QString *error) const

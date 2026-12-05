@@ -46,12 +46,14 @@ public:
     void createTask(const TaskDraft &draft);
     void confirmTask(const QString &taskId, const QString &scannedCode, int actualQuantity);
     void cancelTask(const QString &taskId);
+    void deleteTask(const QString &taskId);
 
 signals:
     void tasksLoaded(const QList<Task> &tasks);
     void taskCreated(const Task &task);
     void taskConfirmed(const QString &taskId, int moved, bool alreadyDone,
                        const QString &message);
+    void taskDeleted(const QString &taskId, bool already);
     void taskCancelled(const QString &taskId, bool already, const QString &message);
     void requestFailed(const QString &title, const QString &message);
     void operationFailed(const QString &title, const QString &message);

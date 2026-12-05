@@ -73,7 +73,11 @@
       </widget>
      </item>
      <item row="1" column="1">
-      <widget class="QComboBox" name="product"></widget>
+      <widget class="ProductComboBox" name="product">
+       <property name="sizeAdjustPolicy">
+        <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
+       </property>
+      </widget>
      </item>
      <item row="2" column="0">
       <widget class="QLabel" name="quantityLabel">
@@ -191,6 +195,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ProductComboBox</class>
+   <extends>QComboBox</extends>
+   <header>dialogs.h</header>
+  </customwidget>
+ </customwidgets>
  <resources></resources>
  <connections></connections>
 </ui>

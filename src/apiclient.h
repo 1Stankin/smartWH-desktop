@@ -22,6 +22,8 @@ public:
     QNetworkReply *post(const QString &path, const QJsonArray &body);
     QNetworkReply *patch(const QString &path, const QJsonObject &body);
 
+    QNetworkReply *deleteResource(const QString &path);
+
     quint64 serverGeneration() const { return m_serverGeneration; }
     static bool isSuccess(QNetworkReply *reply);
     static QString errorMessage(QNetworkReply *reply);

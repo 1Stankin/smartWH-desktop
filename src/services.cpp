@@ -284,6 +284,37 @@ void TaskService::cancelTask(const QString &taskId)
     });
 }
 
+void TaskService::deleteTask(const QString &taskId)
+{
+    const quint64 generation = m_api->serverGeneration();
+    QNetworkReply *reply = m_api->deleteResource(QStringLiteral("tasks/%1").arg(encodedId(taskId)));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, taskId, generation] {
+        reply->deleteLater();
+        if (generation != m_api->serverGeneration())
+            return;
+        const QString title = tr("Не удалось удалить задание");
+        if (!ApiClient::isSuccess(reply)) {
+            emit operationFailed(title, ApiClient::errorMessage(reply));
+            return;
+        }
+
+        bool ok = false;
+        QString error;
+        const QJsonObject object = JsonCodec::objectFromPayload(reply->readAll(), &ok, &error);
+        if (!ok) {
+            emit operationFailed(title, error);
+            return;
+        }
+        const QJsonValue already = object.value(QStringLiteral("already"));
+        if (!object.value(QStringLiteral("ok")).toBool() || !already.isBool()
+            || object.value(QStringLiteral("deleted")).toVariant().toString() != taskId) {
+            emit operationFailed(title, tr("Сервер не подтвердил удаление задания #%1.").arg(taskId));
+            return;
+        }
+        emit taskDeleted(taskId, already.toBool());
+    });
+}
+
 LogService::LogService(ApiClient *api, QObject *parent)
     : QObject(parent)
     , m_api(api)

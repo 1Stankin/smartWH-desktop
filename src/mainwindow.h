@@ -48,7 +48,7 @@ private:
     QFrame *m_sidebar = nullptr;
     QVBoxLayout *m_sidebarLayout = nullptr;
     QLabel *m_logo = nullptr;
-    QWidget *m_brandText = nullptr;
+    QLabel *m_brandTitle = nullptr;
     bool m_sidebarCompact = false;
     bool m_sidebarManuallySet = false;
 };

@@ -44,6 +44,7 @@ private:
     void updateStockForProduct(const QString &sku);
     void openTaskDialog(const TaskDraft &preset,
                         const QHash<QString, int> &availableAtSource = {});
+    void deleteTask(const QString &taskId);
     void cancelTask(const QString &taskId);
     bool validateDraft(const TaskDraft &draft, QString *error) const;
     QHash<QString, int> availabilityForAddress(const QString &address) const;

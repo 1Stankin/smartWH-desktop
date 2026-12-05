@@ -2,17 +2,24 @@
 
 #include "types.h"
 
+#include <QComboBox>
 #include <QDialog>
 #include <QHash>
 
 class ApiClient;
 class AppConfig;
-class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QTimer;
+
+class ProductComboBox : public QComboBox
+{
+public:
+    using QComboBox::QComboBox;
+    void showPopup() override;
+};
 
 class TaskDialog : public QDialog
 {
