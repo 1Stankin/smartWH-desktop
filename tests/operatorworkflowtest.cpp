@@ -62,6 +62,12 @@ public:
                 ++requests[url.path()];
                 if (request.startsWith("POST /dataset/import ")) {
                     uploadedDataset = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
+                    if (rejectImport) {
+                        reply(socket, QJsonObject{{"code", "invalid_dataset"},
+                                                  {"detail", "Неизвестный SKU в остатках"}},
+                              "422 Unprocessable Entity");
+                        return;
+                    }
                     quantity = 12;
                     taskVisible = false;
                     reply(socket, QJsonObject{{"ok", true}, {"cells", 1}, {"products", 1},
@@ -131,6 +137,7 @@ public:
         reply(socket, QJsonObject{{"suggestions", QJsonArray{cell}}});
     }
 
+    bool rejectImport = false;
     bool holdState = false;
     int quantity = 7;
     int productCount = 1;
@@ -145,10 +152,10 @@ public:
     QPointer<QTcpSocket> pendingSuggestion;
 
 private:
-    static void reply(QTcpSocket *socket, const QJsonObject &object)
+    static void reply(QTcpSocket *socket, const QJsonObject &object, const QByteArray &status = "200 OK")
     {
         const QByteArray body = QJsonDocument(object).toJson(QJsonDocument::Compact);
-        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+        socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nConnection: close\r\n"
                       "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
         socket->disconnectFromHost();
     }
@@ -577,6 +584,31 @@ private slots:
             QCOMPARE(csv.value(it.key()).toString(), it.value());
         for (const auto &endpoint : {"state", "products", "tasks", "log"})
             QVERIFY(server.requests.value(QStringLiteral("/") + endpoint) >= 2);
+    }
+
+    void rejectedImportReportsServerErrorAndAllowsRetry()
+    {
+        WarehouseServer server;
+        server.rejectImport = true;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        ApiClient api(&config);
+        WarehouseService warehouse(&api);
+        QSignalSpy failure(&warehouse, &WarehouseService::datasetImportFailed);
+        QSignalSpy success(&warehouse, &WarehouseService::datasetImported);
+
+        warehouse.importDataset("{}", "application/json");
+        QTRY_COMPARE(failure.count(), 1);
+        QVERIFY(failure.first().first().toString().contains(QStringLiteral("Неизвестный SKU")));
+        QCOMPARE(success.count(), 0);
+
+        server.rejectImport = false;
+        warehouse.importDataset("{}", "application/json");
+        QTRY_COMPARE(success.count(), 1);
+        QCOMPARE(success.first().at(3).toInt(), 12);
+        QCOMPARE(failure.count(), 1);
+        QCOMPARE(server.requests.value(QStringLiteral("/dataset/import")), 2);
     }
 
     void switchingServerDiscardsDelayedPreviousSnapshot()

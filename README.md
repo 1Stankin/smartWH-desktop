@@ -25,6 +25,12 @@
 
 Значки интерфейса взяты из [Tabler Icons 3.31.0](https://github.com/tabler/tabler-icons/tree/v3.31.0). Лицензия MIT включена в [ресурсы приложения](assets/tabler/LICENSE).
 
+## Готовые сборки
+
+В [GitHub Releases](https://github.com/1Stankin/smartWH-desktop/releases) публикуются установщик и portable ZIP для Windows x64, AppImage и DEB для Linux x86-64, исходники в ZIP и tar.gz и файл SHA256SUMS. Для бета-версий выбирайте выпуск с пометкой Pre-release.
+
+GitHub Actions собирает приложение и запускает Qt-тесты при pull request в `main` и при обновлении `main`. Для публикации сопровождающий ставит тег вида `v0.1.0-beta.1` или `v0.1.0` на нужный коммит. Пакеты попадают в релиз после успешной проверки обеих платформ.
+
 ## Сборка
 
 Требования:

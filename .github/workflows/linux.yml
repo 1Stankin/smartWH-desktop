@@ -1,0 +1,42 @@
+name: Linux Qt 5 packages
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install build and desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qtbase5-dev qt5-qmake libqt5svg5-dev ninja-build dpkg-dev desktop-file-utils xvfb xauth libgl1-mesa-dri
+      - name: Build and test
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSMARTWH_BUILD_TESTS=ON -DQT_DIR=/usr/lib/x86_64-linux-gnu/cmake/Qt5
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure --timeout 120
+      - name: Build Debian package and AppImage
+        env:
+          PACKAGE_VERSION: ${{ inputs.version }}
+        run: packaging/linux/package.sh "$PACKAGE_VERSION" build/smartWH-desktop dist
+      - name: Start both packaged applications on X11
+        run: xvfb-run -a packaging/linux/smoke.sh dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
