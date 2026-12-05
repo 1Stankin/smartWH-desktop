@@ -494,7 +494,8 @@ void MainController::openTaskDialog(const TaskDraft &preset,
         return;
     }
 
-    TaskDialog dialog(m_productModel->products(), availableAtSource, preset, m_window);
+    TaskDialog dialog(m_productModel->products(), availableAtSource,
+                      freeCapacityByAddress(), preset, m_window);
     if (dialog.exec() != QDialog::Accepted)
         return;
 
@@ -567,10 +568,21 @@ bool MainController::validateDraft(const TaskDraft &draft, QString *error) const
     }
 
     if (taskTypeHasTarget(draft.type)) {
-        if (!map.cellByAddress(draft.toAddress).isValid())
+        const WarehouseCell target = map.cellByAddress(draft.toAddress);
+        if (!target.isValid())
             return fail(tr("Ячейка %1 не найдена.").arg(draft.toAddress));
         if (taskTypeHasSource(draft.type) && draft.fromAddress == draft.toAddress)
             return fail(tr("Адреса источника и назначения должны различаться."));
+        if (target.capacity > 0) {
+            const int free = qMax(0, target.capacity - target.total);
+            if (draft.quantity > free) {
+                if (free == 0)
+                    return fail(tr("Ячейка %1 заполнена.").arg(target.address));
+                return fail(tr("В ячейке %1 свободно только %2 ед.")
+                                .arg(target.address)
+                                .arg(free));
+            }
+        }
     }
 
     return true;
@@ -582,6 +594,21 @@ QHash<QString, int> MainController::availabilityForAddress(const QString &addres
     const WarehouseCell cell = m_mapModel->cellByAddress(address);
     for (const CellStock &row : cell.rows)
         result.insert(row.sku, row.quantity);
+    return result;
+}
+
+QHash<QString, int> MainController::freeCapacityByAddress() const
+{
+    QHash<QString, int> result;
+    const WarehouseMap map = m_mapModel->map();
+    for (const WarehouseZone &zone : map.zones) {
+        for (const WarehouseCell &cell : zone.cells) {
+            if (cell.capacity > 0) {
+                result.insert(normalizeAddress(cell.address),
+                              qMax(0, cell.capacity - cell.total));
+            }
+        }
+    }
     return result;
 }
 

@@ -148,6 +148,16 @@
     </widget>
    </item>
    <item>
+    <widget class="QLabel" name="capacityHint">
+     <property name="styleRole" stdset="0">
+      <string notr="true">Muted</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QDialogButtonBox" name="buttons">
      <property name="standardButtons">
       <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>

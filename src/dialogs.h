@@ -19,6 +19,7 @@ class TaskDialog : public QDialog
 public:
     explicit TaskDialog(const QList<Product> &products,
                         const QHash<QString, int> &availableAtSource,
+                        const QHash<QString, int> &freeCapacityAtTarget,
                         const TaskDraft &preset = {}, QWidget *parent = nullptr);
 
     TaskDraft draft() const;
@@ -30,15 +31,19 @@ private:
     void updateAddressFields();
     void updateProductList();
     void updateAvailability();
+    void updateTargetCapacity();
+    void updateOkState();
 
     QList<Product> m_products;
     QHash<QString, int> m_availableAtSource;
+    QHash<QString, int> m_freeCapacityAtTarget;
     QComboBox *m_type = nullptr;
     QComboBox *m_product = nullptr;
     QSpinBox *m_quantity = nullptr;
     QLineEdit *m_from = nullptr;
     QLineEdit *m_to = nullptr;
     QLabel *m_availability = nullptr;
+    QLabel *m_capacityHint = nullptr;
     QPushButton *m_ok = nullptr;
 };
 
