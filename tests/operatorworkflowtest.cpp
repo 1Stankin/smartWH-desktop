@@ -178,6 +178,8 @@ private slots:
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
         QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settings.path());
         Theme::installStyle();
+        Theme::installFonts();
+        Theme::instance().apply();
     }
 
     void mapLabelsAlignAcrossUnevenBanks()
@@ -269,8 +271,6 @@ private slots:
 
     void pagesFitAfterWindowResize()
     {
-        Theme::installFonts();
-        Theme::instance().apply();
         AppConfig config;
         MainWindow window;
         MainController controller(&config, &window);

@@ -37,16 +37,6 @@ jobs:
         env:
           QT_LOGGING_TO_CONSOLE: '1'
         run: ctest --test-dir build -C Release --output-on-failure --timeout 150
-      - name: Capture QtTest diagnostics on Windows
-        if: failure() && steps.compile.outcome == 'success'
-        env:
-          QT_QPA_PLATFORM: offscreen
-        shell: pwsh
-        run: |
-          $log = Join-Path $PWD 'qt-test-details.txt'
-          $test = Start-Process build/Release/operatorworkflowtest.exe -ArgumentList "-o `"$log,txt`"" -PassThru
-          if (!$test.WaitForExit(150000)) { $test.Kill() }
-          if (Test-Path $log) { Get-Content $log }
       - name: Package and launch installed and portable builds
         if: "!cancelled() && steps.compile.outcome == 'success'"
         shell: pwsh
