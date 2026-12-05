@@ -582,6 +582,29 @@ private slots:
         QCOMPARE(requested.takeFirst().first().toString(), older.id);
     }
 
+    void sidebarUsesAvailableDesktopWidth()
+    {
+        QSettings().remove(QStringLiteral("ui/sidebarExpanded"));
+        MainWindow window;
+        window.resize(760, 480);
+        window.show();
+        auto *bar = window.findChild<QFrame *>("Sidebar");
+        auto *toggle = window.findChild<QPushButton *>("SidebarToggle");
+        QVERIFY(bar && toggle);
+        QTRY_COMPARE(bar->width(), 72);
+        QVERIFY(toggle->isHidden());
+        window.showFullScreen();
+        QTRY_VERIFY(window.isFullScreen());
+        QApplication::processEvents();
+        const bool canExpand = window.width() >= 1160;
+        QTRY_COMPARE(bar->width(), canExpand ? 244 : 72);
+        QCOMPARE(toggle->isVisible(), canExpand);
+        window.showNormal();
+        window.resize(760, 480);
+        QTRY_COMPARE(bar->width(), 72);
+        QVERIFY(toggle->isHidden());
+    }
+
     void sidebarAdaptsAndRemembersWidePreference()
     {
         const QString key = QStringLiteral("ui/sidebarExpanded");

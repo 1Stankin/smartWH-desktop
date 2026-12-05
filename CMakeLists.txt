@@ -130,15 +130,19 @@ if(SMARTWH_BUILD_TESTS)
         themeTransitionFinishesOnResizeOrReducedMotion
         replacingNotificationReversesFadeAndRestartsLifetime
         motionKeepsWarehouseContext)
-    if(WIN32)
-        set(motion_platform windows)
-    else()
-        set(motion_platform offscreen)
-    endif()
+    # Exercise exact logical widths independently of the runner's display resolution.
     set_tests_properties(motion_high_dpi PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=${motion_platform};QT_SCALE_FACTOR=1.5"
-        TIMEOUT 90
-    )
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.5" TIMEOUT 90)
+    if(WIN32)
+        add_test(NAME motion_windows_display COMMAND operatorworkflowtest
+            sidebarUsesAvailableDesktopWidth
+            themeTransitionKeepsTheVisibleFrameOnReversal
+            themeTransitionFinishesOnResizeOrReducedMotion
+            replacingNotificationReversesFadeAndRestartsLifetime
+            motionKeepsWarehouseContext)
+        set_tests_properties(motion_windows_display PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_SCALE_FACTOR=1.5" TIMEOUT 90)
+    endif()
     set_tests_properties(operatorworkflowtest PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 120
