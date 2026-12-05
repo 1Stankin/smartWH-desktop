@@ -69,6 +69,19 @@
       </spacer>
      </item>
      <item>
+      <widget class="QPushButton" name="importDatasetButton">
+       <property name="text">
+        <string>Загрузить датасет…</string>
+       </property>
+       <property name="toolTip">
+        <string>Выберите JSON, ZIP или один из трёх CSV-файлов набора</string>
+       </property>
+       <property name="variant" stdset="0">
+        <string notr="true">secondary</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="refreshAllButton">
        <property name="text">
         <string>Обновить</string>
@@ -136,11 +149,11 @@
     </widget>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="metricsLayout" stretch="1,1,1,1">
+    <layout class="QGridLayout" name="metricsLayout" columnstretch="1,1,1,1">
      <property name="spacing">
       <number>14</number>
      </property>
-     <item>
+     <item row="0" column="0">
       <widget class="QFrame" name="productsMetricCard">
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>
@@ -213,7 +226,7 @@
        </layout>
       </widget>
      </item>
-     <item>
+     <item row="0" column="1">
       <widget class="QFrame" name="cellsMetricCard">
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>
@@ -286,7 +299,7 @@
        </layout>
       </widget>
      </item>
-     <item>
+     <item row="0" column="2">
       <widget class="QFrame" name="tasksMetricCard">
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>
@@ -359,7 +372,7 @@
        </layout>
       </widget>
      </item>
-     <item>
+     <item row="0" column="3">
       <widget class="QFrame" name="operationsMetricCard">
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>

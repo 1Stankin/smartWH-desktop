@@ -38,12 +38,15 @@ public:
                     int units, int capacity);
     void setRecentOperations(const QList<LogEntry> &entries);
     void setConnectionState(bool online);
+    void setImportBusy(bool busy);
 
 signals:
     void refreshRequested();
+    void importDatasetRequested();
     void journalRequested();
 
 protected:
+    void resizeEvent(QResizeEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
 private:

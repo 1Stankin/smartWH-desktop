@@ -43,9 +43,29 @@ QNetworkReply *ApiClient::post(const QString &path, const QJsonArray &body)
     return send("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact));
 }
 
+QNetworkReply *ApiClient::post(const QString &path, const QByteArray &body, const QByteArray &contentType)
+{
+    QNetworkRequest request = makeRequest(endpoint(path));
+    request.setRawHeader("Content-Type", contentType);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    request.setTransferTimeout(120000);
+#endif
+    QNetworkReply *reply = m_network->post(request, body);
+    track(reply);
+    return reply;
+}
+
 QNetworkReply *ApiClient::patch(const QString &path, const QJsonObject &body)
 {
     return send("PATCH", path, QJsonDocument(body).toJson(QJsonDocument::Compact));
+}
+
+QNetworkReply *ApiClient::deleteResource(const QString &path)
+{
+    QNetworkReply *reply = m_network->deleteResource(makeRequest(endpoint(path)));
+    track(reply);
+    return reply;
 }
 
 bool ApiClient::isSuccess(QNetworkReply *reply)

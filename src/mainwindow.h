@@ -49,7 +49,6 @@ private:
     QVBoxLayout *m_sidebarLayout = nullptr;
     QLabel *m_logo = nullptr;
     QLabel *m_brandTitle = nullptr;
-    QLabel *m_brandSubtitle = nullptr;
     bool m_sidebarCompact = false;
     bool m_sidebarManuallySet = false;
 };

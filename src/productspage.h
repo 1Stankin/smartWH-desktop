@@ -3,6 +3,7 @@
 #include <QWidget>
 
 class QAbstractItemModel;
+class QBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -44,10 +45,14 @@ signals:
     void moveRequested();
     void refreshRequested();
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     void updateActions();
 
     QLineEdit *m_search = nullptr;
+    QBoxLayout *m_contentLayout = nullptr;
     QTableView *m_products = nullptr;
     QTableView *m_stock = nullptr;
     QLabel *m_productCount = nullptr;

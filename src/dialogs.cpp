@@ -8,11 +8,14 @@
 #include "ui_settingsdialog.h"
 #include "ui_taskdialog.h"
 
+#include <QListView>
 #include <QMessageBox>
 #include <QNetworkReply>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSortFilterProxyModel>
 #include <QTimer>
+#include <QVBoxLayout>
 #include <QUrl>
 
 namespace {
@@ -40,6 +43,57 @@ QString productLabel(const Product &product)
     return text;
 }
 
+}
+
+void ProductComboBox::showPopup()
+{
+    auto *picker = new QDialog(this);
+    picker->setAttribute(Qt::WA_DeleteOnClose);
+    picker->setWindowTitle(tr("Выбор товара"));
+    picker->resize(window()->width(), 360);
+    auto *layout = new QVBoxLayout(picker);
+    auto *search = new QLineEdit(picker);
+    search->setPlaceholderText(tr("Поиск по SKU или названию"));
+    search->setAccessibleName(search->placeholderText());
+    layout->addWidget(search);
+
+    auto *filter = new QSortFilterProxyModel(picker);
+    filter->setSourceModel(model());
+    filter->setFilterCaseSensitivity(Qt::CaseInsensitive);
+    auto *list = new QListView(picker);
+    list->setAccessibleName(tr("Товары"));
+    list->setModel(filter);
+    list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    list->setCurrentIndex(filter->index(currentIndex(), 0));
+    layout->addWidget(list);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, picker);
+    configureButtons(picker, buttons, tr("Выбрать"));
+    auto *choose = buttons->button(QDialogButtonBox::Ok);
+    auto updateButton = [list, choose] {
+        choose->setEnabled(!list->currentIndex().data(Qt::UserRole).toString().isEmpty());
+    };
+    connect(list->selectionModel(), &QItemSelectionModel::currentChanged, picker, updateButton);
+    updateButton();
+    layout->addWidget(buttons);
+    connect(search, &QLineEdit::textChanged, picker, [list, filter](const QString &text) {
+        filter->setFilterFixedString(text.trimmed());
+        list->setCurrentIndex(filter->index(0, 0));
+    });
+    connect(list, &QListView::activated, picker, [picker, choose] {
+        if (choose->isEnabled())
+            picker->accept();
+    });
+    connect(picker, &QDialog::accepted, this, [this, list, filter] {
+        const QModelIndex choice = filter->mapToSource(list->currentIndex());
+        if (choice.isValid()) {
+            setCurrentIndex(choice.row());
+            emit activated(choice.row());
+        }
+    });
+    connect(picker, &QDialog::finished, this, &QComboBox::hidePopup);
+    picker->open();
+    search->setFocus();
 }
 
 TaskDialog::TaskDialog(const QList<Product> &products,

@@ -42,6 +42,7 @@
        </item>
        <item>
         <widget class="QLabel" name="PageSubtitle">
+         <property name="wordWrap"><bool>true</bool></property>
          <property name="text">
           <string>Очередь операций склада. Выполнение подтверждается на сервере.</string>
          </property>
@@ -167,14 +168,30 @@
        </widget>
       </item>
       <item>
-       <layout class="QHBoxLayout" name="taskActionsLayout" stretch="1,0,0">
+       <layout class="QHBoxLayout" name="taskActionsLayout" stretch="1,0,0,0">
         <item>
          <widget class="QLabel" name="taskHint">
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
           <property name="text">
            <string>Для отбора при подтверждении потребуется штрихкод товара.</string>
           </property>
           <property name="styleRole" stdset="0">
            <string notr="true">Muted</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="deleteButton">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="text">
+           <string>Удалить</string>
+          </property>
+          <property name="variant" stdset="0">
+           <string notr="true">danger</string>
           </property>
          </widget>
         </item>

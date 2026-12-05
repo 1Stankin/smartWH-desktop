@@ -8,4 +8,31 @@
         <file>assets/Onest-Regular.ttf</file>
         <file>assets/IBMPlexMono-Regular.ttf</file>
     </qresource>
+    <qresource prefix="/icons">
+        <file alias="LICENSE">assets/tabler/LICENSE</file>
+        <file alias="adjustments-horizontal.svg">assets/tabler/adjustments-horizontal.svg</file>
+        <file alias="alert-circle.svg">assets/tabler/alert-circle.svg</file>
+        <file alias="alert-triangle.svg">assets/tabler/alert-triangle.svg</file>
+        <file alias="chevron-left.svg">assets/tabler/chevron-left.svg</file>
+        <file alias="chevron-right.svg">assets/tabler/chevron-right.svg</file>
+        <file alias="circle-x.svg">assets/tabler/circle-x.svg</file>
+        <file alias="clipboard-check.svg">assets/tabler/clipboard-check.svg</file>
+        <file alias="dark/chevron-down-disabled.svg">assets/tabler/dark/chevron-down-disabled.svg</file>
+        <file alias="dark/chevron-down.svg">assets/tabler/dark/chevron-down.svg</file>
+        <file alias="dark/chevron-up-disabled.svg">assets/tabler/dark/chevron-up-disabled.svg</file>
+        <file alias="dark/chevron-up.svg">assets/tabler/dark/chevron-up.svg</file>
+        <file alias="help-circle.svg">assets/tabler/help-circle.svg</file>
+        <file alias="home.svg">assets/tabler/home.svg</file>
+        <file alias="info-circle.svg">assets/tabler/info-circle.svg</file>
+        <file alias="layout-grid.svg">assets/tabler/layout-grid.svg</file>
+        <file alias="light/chevron-down-disabled.svg">assets/tabler/light/chevron-down-disabled.svg</file>
+        <file alias="light/chevron-down.svg">assets/tabler/light/chevron-down.svg</file>
+        <file alias="light/chevron-up-disabled.svg">assets/tabler/light/chevron-up-disabled.svg</file>
+        <file alias="light/chevron-up.svg">assets/tabler/light/chevron-up.svg</file>
+        <file alias="list-details.svg">assets/tabler/list-details.svg</file>
+        <file alias="moon.svg">assets/tabler/moon.svg</file>
+        <file alias="package.svg">assets/tabler/package.svg</file>
+        <file alias="sun.svg">assets/tabler/sun.svg</file>
+        <file alias="trash.svg">assets/tabler/trash.svg</file>
+    </qresource>
 </RCC>

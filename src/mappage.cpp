@@ -5,11 +5,13 @@
 #include "ui_mappage.h"
 
 #include <QApplication>
+#include <QFontMetricsF>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStringList>
 #include <QToolTip>
 #include <QTransform>
@@ -23,6 +25,7 @@ constexpr qreal minZoom = 1.0;
 constexpr qreal maxZoom = 8.0;
 constexpr qreal zoomStep = 1.25;
 constexpr qreal addressZoom = 2.5;
+constexpr qreal labelEmInMapUnits = 0.14;
 
 QPointF mousePosition(const QMouseEvent &event)
 {
@@ -252,13 +255,17 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
             painter.drawRoundedRect(tile, radius, radius);
 
             if (filled && tile.width() > 12 && tile.height() > 10) {
+                const QString quantity = QString::number(rack.totalUnits);
                 QFont valueFont = Theme::monoFont();
-                valueFont.setPixelSize(qBound(7, int(tile.height() * 0.42), 11));
                 valueFont.setBold(true);
+                valueFont.setPixelSize(qMax(7, int(tile.height() * 0.42)));
+                const qreal textWidth = QFontMetricsF(valueFont, this).horizontalAdvance(quantity);
+                const qreal availableWidth = tile.width() - 4.0;
+                if (textWidth > availableWidth)
+                    valueFont.setPixelSize(qMax(1, int(valueFont.pixelSize() * availableWidth / textWidth)));
                 painter.setFont(valueFont);
                 painter.setPen(Theme::instance().color(Theme::Role::MapText));
-                painter.drawText(tile.adjusted(2, 0, -2, -4), Qt::AlignCenter,
-                                 QString::number(rack.totalUnits));
+                painter.drawText(tile, Qt::AlignCenter, quantity);
             }
 
             const bool selected = !m_selectedAddress.isEmpty()
@@ -279,17 +286,27 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
     }
 
     QFont labelFont = font();
-    labelFont.setPixelSize(10);
+    labelFont.setPixelSize(qMax(1, qRound(labelEmInMapUnits * view.m11())));
     labelFont.setBold(true);
     painter.setFont(labelFont);
+    const QFontMetricsF metrics(labelFont, this);
     painter.setPen(muted);
     for (const LayoutLabel &label : m_layout.labels) {
         const QPointF anchor = view.map(label.anchor);
         QString textLabel = tr("ЗОНА %1").arg(label.zone);
         if (!label.aisle.isEmpty() && label.aisle != QStringLiteral("—"))
             textLabel += tr("  ·  ПРОХОД %1").arg(label.aisle);
-        const QRectF labelRect(anchor.x() - 160, anchor.y() - 18, 320, 18);
-        painter.drawText(labelRect, Qt::AlignHCenter | Qt::AlignBottom, textLabel);
+        const qreal textWidth = metrics.horizontalAdvance(textLabel);
+        const qreal availableWidth = qMax(1.0, qMin(label.maxWidth * view.m11(),
+                                                    width() - 2 * mapPadding));
+        painter.save();
+        painter.translate(anchor.x(), anchor.y() - metrics.descent());
+        if (textWidth > availableWidth) {
+            const qreal scale = availableWidth / textWidth;
+            painter.scale(scale, scale);
+        }
+        painter.drawText(QPointF(-textWidth / 2, 0), textLabel);
+        painter.restore();
     }
 }
 
@@ -451,6 +468,25 @@ MapPage::MapPage(QWidget *parent)
 }
 
 MapPage::~MapPage() = default;
+
+void MapPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    constexpr int detailWidth = 320;
+    constexpr int preferredMapWidth = 480;
+    const auto *pageLayout = m_ui->MapPageLayout;
+    const QMargins margins = pageLayout->contentsMargins();
+    const int mapWidth = qMax(preferredMapWidth, m_ui->mapCard->minimumSizeHint().width());
+    const int requiredWidth = margins.left() + margins.right() + mapWidth
+        + m_ui->mapContentLayout->spacing() + detailWidth;
+    const bool stacked = event->size().width() <= requiredWidth;
+    const auto direction = stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (m_ui->mapContentLayout->direction() == direction)
+        return;
+    m_ui->cellDetailsCard->setMinimumWidth(stacked ? 0 : detailWidth);
+    m_ui->cellDetailsCard->setMaximumWidth(stacked ? QWIDGETSIZE_MAX : detailWidth);
+    m_ui->mapContentLayout->setDirection(direction);
+}
 
 void MapPage::setMapModel(WarehouseMapModel *model)
 {

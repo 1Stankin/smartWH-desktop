@@ -83,6 +83,9 @@ signals:
     void pickRequested();
     void refreshRequested();
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     void updateDetails();
     void updateLegendStyles();
