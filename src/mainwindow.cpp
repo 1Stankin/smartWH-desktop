@@ -356,6 +356,8 @@ void MainWindow::updateLogo()
     }
     m_logo->setText({});
     m_logo->setPixmap(icon.pixmap(42, 42));
+#ifndef Q_OS_WIN
     setWindowIcon(icon);
     QApplication::setWindowIcon(icon);
+#endif
 }

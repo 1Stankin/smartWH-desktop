@@ -48,10 +48,40 @@ Expand-Archive "$dist/$prefix-portable.zip" $portable
 $setup = Start-Process "$dist/$prefix-setup.exe" -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$installed`"") -PassThru -Wait
 if ($setup.ExitCode -ne 0) { throw "Setup failed: $($setup.ExitCode)" }
 
+# Verify what the Windows shell sees when a user opens Start or runs the EXE.
+$programs = [Environment]::GetFolderPath('Programs')
+$linkName = 'Smart Warehouse Desktop.lnk'
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $programs $linkName))
+$installedExe = Join-Path $installed 'smartWH-desktop.exe'
+if ($shortcut.TargetPath -ne $installedExe -or $shortcut.IconLocation -notmatch "^$([regex]::Escape($installedExe)),\s*0$") {
+    throw "Start menu shortcut has an unexpected target or icon: $($shortcut.TargetPath), $($shortcut.IconLocation)"
+}
+$shellLink = (New-Object -ComObject Shell.Application).NameSpace($programs).ParseName($linkName)
+if ($shellLink.ExtendedProperty('System.AppUserModel.ID') -ne '1Stankin.SmartWarehouse.Desktop') {
+    throw "Start menu shortcut is missing the Smart Warehouse app ID"
+}
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WarehouseShellIcon {
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint ExtractIconEx(string file, int index, IntPtr large, IntPtr small, uint count);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, UIntPtr wParam,
+        IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
+}
+'@
+
+
 $env:PATH = "$env:SystemRoot/system32;$env:SystemRoot"
 Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH, Env:QT_ROOT_DIR, Env:QTDIR -ErrorAction SilentlyContinue
 $env:QT_QPA_PLATFORM = 'windows'
 foreach ($folder in @($portable, $installed)) {
+    $exe = Join-Path $folder 'smartWH-desktop.exe'
+    if ([WarehouseShellIcon]::ExtractIconEx($exe, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0) -ne 1) {
+        throw "Expected one embedded Windows icon group in $exe"
+    }
     if ($CheckFonts) {
         foreach ($scale in @('1', '1.5')) {
             $env:QT_SCALE_FACTOR = $scale
@@ -75,6 +105,13 @@ foreach ($folder in @($portable, $installed)) {
             if ($app.HasExited) { throw "Application exited on startup: $($app.ExitCode)" }
         } until ($app.MainWindowTitle -like 'Smart Warehouse*' -or (Get-Date) -ge $deadline)
         if ($app.MainWindowTitle -notlike 'Smart Warehouse*') { throw "No application window from $folder" }
+        # WM_GETICON, ICON_BIG, SMTO_ABORTIFHUNG.
+        $icon = [UIntPtr]::Zero
+        $result = [WarehouseShellIcon]::SendMessageTimeout($app.MainWindowHandle, 0x7f, [UIntPtr]1,
+            [IntPtr]::Zero, 2, 3000, [ref]$icon)
+        if ($result -eq [IntPtr]::Zero -or $icon -eq [UIntPtr]::Zero) {
+            throw "Running window did not return a shell icon for $exe"
+        }
     } finally {
         if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
     }

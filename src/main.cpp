@@ -12,11 +12,21 @@
 #include <QLibraryInfo>
 #include <QTranslator>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <shobjidl.h>
+#endif
+
 int main(int argc, char *argv[])
 {
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
     QApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+#endif
+#ifdef Q_OS_WIN
+    // Matches the Start menu shortcut across upgrades and portable builds.
+    if (FAILED(SetCurrentProcessExplicitAppUserModelID(L"1Stankin.SmartWarehouse.Desktop")))
+        qWarning("Could not register the Windows application ID");
 #endif
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("smartWH"));
@@ -35,7 +45,11 @@ int main(int argc, char *argv[])
 
     Theme::installFonts();
     Theme::instance().apply();
+#ifdef Q_OS_WIN
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/smartwh.ico")));
+#else
     QApplication::setWindowIcon(Theme::instance().logoIcon());
+#endif
 
 #ifdef SMARTWH_FONT_CHECK
     if (app.arguments().contains(QStringLiteral("--check-fonts")))

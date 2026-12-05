@@ -107,7 +107,7 @@
    </item>
    <item>
     <widget class="QCheckBox" name="reducedMotion">
-     <property name="text"><string>Уменьшить анимацию</string></property>
+     <property name="text"><string>Выключить анимации</string></property>
      <property name="toolTip"><string>Мгновенно переключать тему, боковое меню и уведомления</string></property>
     </widget>
    </item>

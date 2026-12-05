@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(MSVC)
-    add_compile_options(/utf-8)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
 endif()
 
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
@@ -74,6 +74,13 @@ if(QT_VERSION_MAJOR GREATER_EQUAL 6)
     )
 else()
     add_executable(smartWH-desktop ${PROJECT_SOURCES})
+endif()
+
+if(WIN32)
+    enable_language(RC)
+    target_sources(smartWH-desktop PRIVATE packaging/windows/application.rc)
+    target_include_directories(smartWH-desktop PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows)
+    target_link_libraries(smartWH-desktop PRIVATE shell32)
 endif()
 
 target_include_directories(smartWH-desktop PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

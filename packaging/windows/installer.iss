@@ -9,6 +9,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 DisableProgramGroupPage=yes
+SetupIconFile=smartwh.ico
 UninstallDisplayIcon={app}\smartWH-desktop.exe
 OutputBaseFilename={#OutputBase}
 OutputDir={#DistDir}
@@ -24,4 +25,4 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Smart Warehouse Desktop"; Filename: "{app}\smartWH-desktop.exe"
+Name: "{autoprograms}\Smart Warehouse Desktop"; Filename: "{app}\smartWH-desktop.exe"; IconFilename: "{app}\smartWH-desktop.exe"; AppUserModelID: "1Stankin.SmartWarehouse.Desktop"

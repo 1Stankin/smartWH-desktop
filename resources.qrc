@@ -4,6 +4,7 @@
         <file>res/dark.qss</file>
         <file>assets/logo-light.svg</file>
         <file>assets/logo-dark.svg</file>
+        <file alias="assets/smartwh.ico">packaging/windows/smartwh.ico</file>
         <file>assets/BG_Tile.png</file>
         <file>assets/Onest-Regular.ttf</file>
         <file>assets/IBMPlexMono-Regular.ttf</file>
