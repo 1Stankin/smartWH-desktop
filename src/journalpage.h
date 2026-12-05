@@ -3,7 +3,6 @@
 #include <QWidget>
 
 class QLabel;
-class QPushButton;
 class QTableView;
 class LogTableModel;
 
@@ -23,5 +22,4 @@ signals:
 private:
     QTableView *m_entries = nullptr;
     QLabel *m_summary = nullptr;
-    QPushButton *m_refresh = nullptr;
 };

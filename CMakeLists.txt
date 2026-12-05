@@ -4,6 +4,8 @@ project(smartWH-desktop VERSION 0.1 LANGUAGES CXX)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -13,6 +15,15 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
 set(PROJECT_SOURCES
     src/main.cpp
     resources.qrc
+    ui/mainwindow.ui
+    ui/homepage.ui
+    ui/productspage.ui
+    ui/mappage.ui
+    ui/taskspage.ui
+    ui/journalpage.ui
+    ui/taskdialog.ui
+    ui/confirmdialog.ui
+    ui/settingsdialog.ui
     src/types.h
     src/domain.h
     src/domain.cpp
@@ -79,4 +90,21 @@ install(TARGETS smartWH-desktop
 
 if(QT_VERSION_MAJOR EQUAL 6)
     qt_finalize_executable(smartWH-desktop)
+endif()
+
+option(SMARTWH_BUILD_TESTS "Build desktop workflow tests" OFF)
+if(SMARTWH_BUILD_TESTS)
+    enable_testing()
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
+    set(TEST_SOURCES ${PROJECT_SOURCES})
+    list(REMOVE_ITEM TEST_SOURCES src/main.cpp)
+    add_executable(operatorworkflowtest tests/operatorworkflowtest.cpp ${TEST_SOURCES})
+    target_include_directories(operatorworkflowtest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(operatorworkflowtest PRIVATE
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+    add_test(NAME operatorworkflowtest COMMAND operatorworkflowtest)
+    set_tests_properties(operatorworkflowtest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

@@ -2,59 +2,35 @@
 #include "domain.h"
 #include "models.h"
 #include "theme.h"
+#include "ui_mappage.h"
 
-#include <QFrame>
-#include <QGridLayout>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QListWidget>
+#include <QApplication>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
 #include <QPushButton>
 #include <QStringList>
 #include <QToolTip>
-#include <QVBoxLayout>
+#include <QTransform>
+
+#include <cmath>
 
 namespace {
 
-struct ViewTransform {
-    qreal scale = 1.0;
-    QPointF offset;
+constexpr qreal mapPadding = 14.0;
+constexpr qreal minZoom = 1.0;
+constexpr qreal maxZoom = 8.0;
+constexpr qreal zoomStep = 1.25;
+constexpr qreal addressZoom = 2.5;
 
-    QPointF map(const QPointF &point) const { return point * scale + offset; }
-
-    QRectF map(const QRectF &rect) const
-    {
-        return QRectF(map(rect.topLeft()), map(rect.bottomRight())).normalized();
-    }
-
-    QPolygonF map(const QPolygonF &polygon) const
-    {
-        QPolygonF result;
-        result.reserve(polygon.size());
-        for (const QPointF &point : polygon)
-            result.append(map(point));
-        return result;
-    }
-};
-
-ViewTransform fitLayout(const QRectF &bounds, const QRect &widgetRect, qreal padding)
+QPointF mousePosition(const QMouseEvent &event)
 {
-    ViewTransform transform;
-    if (bounds.width() <= 0 || bounds.height() <= 0)
-        return transform;
-
-    const QRectF available = QRectF(widgetRect).adjusted(padding, padding, -padding, -padding);
-    if (available.width() <= 0 || available.height() <= 0)
-        return transform;
-
-    transform.scale = qMin(available.width() / bounds.width(),
-                           available.height() / bounds.height());
-    const QPointF logicalCenter = bounds.center();
-    const QPointF screenCenter = available.center();
-    transform.offset = screenCenter - logicalCenter * transform.scale;
-    return transform;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    return event.position();
+#else
+    return event.localPos();
+#endif
 }
 
 QColor withAlpha(QColor color, int alpha)
@@ -68,9 +44,7 @@ QColor withAlpha(QColor color, int alpha)
 WarehouseMapWidget::WarehouseMapWidget(QWidget *parent)
     : QWidget(parent)
 {
-    setMinimumSize(480, 360);
     setMouseTracking(true);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     connect(&Theme::instance(), &Theme::changed, this, [this] { update(); });
 }
 
@@ -89,8 +63,12 @@ void WarehouseMapWidget::setModel(WarehouseMapModel *model)
 
 void WarehouseMapWidget::rebuildLayout()
 {
+    const QRectF previousBounds = m_layout.bounds;
     m_layout = WarehouseLayoutEngine::build(m_model ? m_model->map() : WarehouseMap());
-    update();
+    if (!m_layout.isValid() || previousBounds != m_layout.bounds)
+        resetView();
+    else
+        update();
 }
 
 void WarehouseMapWidget::setSelectedAddress(const QString &address)
@@ -104,6 +82,94 @@ void WarehouseMapWidget::clearSelection()
     m_selectedAddress.clear();
     m_hoveredAddress.clear();
     QToolTip::hideText();
+    update();
+}
+
+bool WarehouseMapWidget::focusAddress(const QString &address)
+{
+    if (!m_model)
+        return false;
+
+    WarehouseCell cell = m_model->cellByAddress(address.trimmed());
+    if (!cell.isValid())
+        cell = m_model->cellByAddress(normalizeAddress(address));
+    if (!cell.isValid())
+        return false;
+
+    for (const LayoutBank &bank : m_layout.banks) {
+        for (const LayoutRack &rack : bank.racks) {
+            if (!rack.addresses.contains(cell.address))
+                continue;
+            m_zoom = qMax(m_zoom, addressZoom);
+            setViewCenter(rack.rect.center());
+            setSelectedAddress(cell.address);
+            emit cellClicked(cell.address);
+            return true;
+        }
+    }
+    return false;
+}
+
+void WarehouseMapWidget::zoomIn()
+{
+    zoomAt(m_zoom * zoomStep, QRectF(rect()).center());
+}
+
+void WarehouseMapWidget::zoomOut()
+{
+    zoomAt(m_zoom / zoomStep, QRectF(rect()).center());
+}
+
+void WarehouseMapWidget::resetView()
+{
+    m_mousePressed = false;
+    m_dragging = false;
+    m_zoom = minZoom;
+    setViewCenter(m_layout.bounds.center());
+}
+
+qreal WarehouseMapWidget::fitScale() const
+{
+    const QRectF bounds = m_layout.bounds;
+    const QRectF available = QRectF(rect()).adjusted(
+        mapPadding, mapPadding, -mapPadding, -mapPadding);
+    if (bounds.isEmpty() || available.isEmpty())
+        return 1.0;
+    return qMin(available.width() / bounds.width(), available.height() / bounds.height());
+}
+
+QTransform WarehouseMapWidget::viewTransform() const
+{
+    const qreal scale = fitScale() * m_zoom;
+    const QPointF offset = QRectF(rect()).center() - m_viewCenter * scale;
+    return QTransform(scale, 0.0, 0.0, scale, offset.x(), offset.y());
+}
+
+void WarehouseMapWidget::zoomAt(qreal zoom, const QPointF &anchor)
+{
+    if (!m_layout.isValid())
+        return;
+    const qreal boundedZoom = qBound(minZoom, zoom, maxZoom);
+    if (boundedZoom == m_zoom)
+        return;
+    if (boundedZoom == minZoom) {
+        resetView();
+        return;
+    }
+    const QPointF logicalAnchor = viewTransform().inverted().map(anchor);
+    m_zoom = boundedZoom;
+    setViewCenter(logicalAnchor - (anchor - QRectF(rect()).center()) / (fitScale() * m_zoom));
+}
+
+void WarehouseMapWidget::setViewCenter(const QPointF &center)
+{
+    const QRectF bounds = m_layout.bounds;
+    m_viewCenter = QPointF(qBound(bounds.left(), center.x(), bounds.right()),
+                           qBound(bounds.top(), center.y(), bounds.bottom()));
+    m_hoveredAddress.clear();
+    QToolTip::hideText();
+    if (!m_dragging)
+        unsetCursor();
     update();
 }
 
@@ -126,7 +192,7 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
         return;
     }
 
-    const ViewTransform view = fitLayout(m_layout.bounds, rect(), 14);
+    const QTransform view = viewTransform();
     const QColor card = Theme::instance().color(Theme::Role::Card);
     const QColor floor = Theme::instance().color(Theme::Role::CardAlt);
     const QColor border = Theme::instance().color(Theme::Role::Border);
@@ -146,15 +212,17 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
                          ? Theme::instance().color(Theme::Role::Border)
                          : card);
     for (const QRectF &aisle : m_layout.aisles)
-        painter.drawRect(view.map(aisle));
+        painter.drawRect(view.mapRect(aisle));
 
     for (const LayoutBank &bank : m_layout.banks) {
         painter.setPen(Qt::NoPen);
         painter.setBrush(withAlpha(muted, Theme::instance().isDark() ? 90 : 70));
-        painter.drawRect(view.map(bank.spine));
+        painter.drawRect(view.mapRect(bank.spine));
 
         for (const LayoutRack &rack : bank.racks) {
-            const QRectF tile = view.map(rack.rect);
+            const QRectF tile = view.mapRect(rack.rect);
+            if (!tile.intersects(QRectF(rect())))
+                continue;
             const bool filled = rack.totalUnits > 0;
             QColor heat = Theme::instance().color(Theme::Role::MapBorder);
             if (filled) {
@@ -227,45 +295,64 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
 
 void WarehouseMapWidget::mousePressEvent(QMouseEvent *event)
 {
-    if (event->button() != Qt::LeftButton) {
+    if (event->button() != Qt::LeftButton || !m_layout.isValid()) {
         QWidget::mousePressEvent(event);
         return;
     }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    const QPointF position = event->position();
-#else
-    const QPointF position = event->localPos();
-#endif
+    m_mousePressed = true;
+    m_pressPosition = mousePosition(*event);
+    m_dragOrigin = m_viewCenter;
+    event->accept();
+}
 
-    const QString address = cellAtPosition(position);
-    if (address.isEmpty()) {
-        QWidget::mousePressEvent(event);
+void WarehouseMapWidget::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() != Qt::LeftButton || !m_mousePressed) {
+        QWidget::mouseReleaseEvent(event);
         return;
     }
-    setSelectedAddress(address);
-    emit cellClicked(address);
+    m_mousePressed = false;
+    if (m_dragging) {
+        m_dragging = false;
+        unsetCursor();
+    } else {
+        const QString address = addressForRack(rackAtPosition(mousePosition(*event)));
+        if (!address.isEmpty()) {
+            setSelectedAddress(address);
+            emit cellClicked(address);
+        }
+    }
+    event->accept();
 }
 
 void WarehouseMapWidget::mouseMoveEvent(QMouseEvent *event)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    const QPointF position = event->position();
-#else
-    const QPointF position = event->localPos();
-#endif
+    const QPointF position = mousePosition(*event);
+    if (m_mousePressed) {
+        const QPointF delta = position - m_pressPosition;
+        if (!m_dragging && delta.manhattanLength() >= QApplication::startDragDistance()) {
+            m_dragging = true;
+            if (m_zoom > minZoom)
+                setCursor(Qt::ClosedHandCursor);
+        }
+        if (m_dragging) {
+            if (m_zoom > minZoom)
+                setViewCenter(m_dragOrigin - delta / (fitScale() * m_zoom));
+            event->accept();
+            return;
+        }
+    }
 
-    const ViewTransform view = fitLayout(m_layout.bounds, rect(), 14);
-    const QPointF logical = (position - view.offset) / view.scale;
-    const LayoutRack *rack = m_layout.rackAtPoint(logical);
-    const QString address = rack ? rack->primary.address : QString();
+    const LayoutRack *rack = rackAtPosition(position);
+    const QString address = addressForRack(rack);
 
     if (address != m_hoveredAddress) {
         m_hoveredAddress = address;
         setCursor(address.isEmpty() ? Qt::ArrowCursor : Qt::PointingHandCursor);
         if (rack) {
             QString text = tr("%1\nЗона %2")
-                               .arg(rack->primary.address, rack->zone);
+                               .arg(address, rack->zone);
             if (rack->aisle != QStringLiteral("—"))
                 text += tr(" · проход %1").arg(rack->aisle);
             text += tr("\nЗанято %1 из %2 ед. (%3%)")
@@ -296,212 +383,132 @@ void WarehouseMapWidget::mouseMoveEvent(QMouseEvent *event)
     QWidget::mouseMoveEvent(event);
 }
 
+void WarehouseMapWidget::wheelEvent(QWheelEvent *event)
+{
+    const int delta = event->angleDelta().y();
+    if (!(event->modifiers() & Qt::ControlModifier) || delta == 0 || !m_layout.isValid()) {
+        QWidget::wheelEvent(event);
+        return;
+    }
+    zoomAt(m_zoom * std::pow(zoomStep, delta / 120.0), event->position());
+    event->accept();
+}
+
 void WarehouseMapWidget::leaveEvent(QEvent *event)
 {
     m_hoveredAddress.clear();
-    setCursor(Qt::ArrowCursor);
+    if (!m_dragging)
+        unsetCursor();
     QToolTip::hideText();
     update();
     QWidget::leaveEvent(event);
 }
 
-QString WarehouseMapWidget::cellAtPosition(const QPointF &position) const
+const LayoutRack *WarehouseMapWidget::rackAtPosition(const QPointF &position) const
 {
     if (!m_layout.isValid())
+        return nullptr;
+    return m_layout.rackAtPoint(viewTransform().inverted().map(position));
+}
+
+QString WarehouseMapWidget::addressForRack(const LayoutRack *rack) const
+{
+    if (!rack)
         return {};
-    const ViewTransform view = fitLayout(m_layout.bounds, rect(), 14);
-    if (view.scale <= 0)
-        return {};
-    const QPointF logical = (position - view.offset) / view.scale;
-    const LayoutRack *rack = m_layout.rackAtPoint(logical);
-    return rack ? rack->primary.address : QString();
+    if (rack->addresses.contains(m_selectedAddress, Qt::CaseInsensitive))
+        return m_selectedAddress;
+    return rack->primary.address;
 }
 
 MapPage::MapPage(QWidget *parent)
     : QWidget(parent)
+    , m_ui(std::make_unique<Ui::MapPage>())
 {
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(28, 22, 28, 24);
-    root->setSpacing(16);
+    m_ui->setupUi(this);
 
-    auto *header = new QHBoxLayout;
-    auto *heading = new QVBoxLayout;
-    auto *title = new QLabel(tr("Карта склада"));
-    title->setObjectName(QStringLiteral("PageTitle"));
-    auto *subtitle = new QLabel(tr("Условная схема стеллажных блоков и проходов. Нажмите на ячейку или наведите курсор для подсказки."));
-    subtitle->setObjectName(QStringLiteral("PageSubtitle"));
-    heading->addWidget(title);
-    heading->addWidget(subtitle);
-    heading->setSpacing(3);
-
-    m_refresh = new QPushButton(tr("Обновить"));
-    m_refresh->setProperty("variant", QStringLiteral("secondary"));
-
-    header->addLayout(heading);
-    header->addStretch();
-    header->addWidget(m_refresh);
-    root->addLayout(header);
-
-    auto *content = new QHBoxLayout;
-    content->setSpacing(16);
-
-    auto *mapCard = new QFrame;
-    mapCard->setObjectName(QStringLiteral("Card"));
-    auto *mapLayout = new QVBoxLayout(mapCard);
-    mapLayout->setContentsMargins(18, 18, 18, 18);
-    mapLayout->setSpacing(10);
-
-    auto *mapHeader = new QHBoxLayout;
-    auto *mapTitle = new QLabel(tr("План склада"));
-    mapTitle->setObjectName(QStringLiteral("SectionTitle"));
-    m_mapSummary = new QLabel(tr("Ячеек: —"));
-    m_mapSummary->setObjectName(QStringLiteral("Muted"));
-    mapHeader->addWidget(mapTitle);
-    mapHeader->addStretch();
-    mapHeader->addWidget(m_mapSummary);
-
-    m_map = new WarehouseMapWidget;
-
-    auto *legend = new QHBoxLayout;
-    legend->setSpacing(16);
-    m_legendFree = new QLabel(tr("● Свободно"));
-    m_legendLow = new QLabel(tr("● до 50%"));
-    m_legendMid = new QLabel(tr("● 50–85%"));
-    m_legendHigh = new QLabel(tr("● 85%+"));
-    legend->addWidget(m_legendFree);
-    legend->addWidget(m_legendLow);
-    legend->addWidget(m_legendMid);
-    legend->addWidget(m_legendHigh);
-    legend->addStretch();
-
-    mapLayout->addLayout(mapHeader);
-    mapLayout->addWidget(m_map, 1);
-    mapLayout->addLayout(legend);
-
-    auto *detailsCard = new QFrame;
-    detailsCard->setObjectName(QStringLiteral("Card"));
-    detailsCard->setFixedWidth(320);
-    auto *detailsLayout = new QVBoxLayout(detailsCard);
-    detailsLayout->setContentsMargins(18, 18, 18, 18);
-    detailsLayout->setSpacing(10);
-
-    auto *detailsTitle = new QLabel(tr("Выбранная ячейка"));
-    detailsTitle->setObjectName(QStringLiteral("SectionTitle"));
-    m_cellCode = new QLabel(tr("—"));
-    m_cellCode->setObjectName(QStringLiteral("CellCode"));
-    m_cellMeta = new QLabel(tr("Нажмите на ячейку карты"));
-    m_cellMeta->setObjectName(QStringLiteral("Muted"));
-    m_cellMeta->setWordWrap(true);
-
-    auto *detailsGrid = new QGridLayout;
-    detailsGrid->setHorizontalSpacing(12);
-    detailsGrid->setVerticalSpacing(7);
-    auto *totalCaption = new QLabel(tr("Всего единиц"));
-    totalCaption->setObjectName(QStringLiteral("Muted"));
-    m_total = new QLabel(tr("—"));
-    auto *positionsCaption = new QLabel(tr("Позиций"));
-    positionsCaption->setObjectName(QStringLiteral("Muted"));
-    m_positions = new QLabel(tr("—"));
-    auto *capacityCaption = new QLabel(tr("Ёмкость"));
-    capacityCaption->setObjectName(QStringLiteral("Muted"));
-    m_capacity = new QLabel(tr("—"));
-    auto *fillCaption = new QLabel(tr("Заполнено"));
-    fillCaption->setObjectName(QStringLiteral("Muted"));
-    m_fill = new QLabel(tr("—"));
-    detailsGrid->addWidget(totalCaption, 0, 0);
-    detailsGrid->addWidget(m_total, 0, 1, Qt::AlignRight);
-    detailsGrid->addWidget(positionsCaption, 1, 0);
-    detailsGrid->addWidget(m_positions, 1, 1, Qt::AlignRight);
-    detailsGrid->addWidget(capacityCaption, 2, 0);
-    detailsGrid->addWidget(m_capacity, 2, 1, Qt::AlignRight);
-    detailsGrid->addWidget(fillCaption, 3, 0);
-    detailsGrid->addWidget(m_fill, 3, 1, Qt::AlignRight);
-
-    auto *productsTitle = new QLabel(tr("Содержимое"));
-    productsTitle->setObjectName(QStringLiteral("Muted"));
-    m_products = new QListWidget;
-    m_products->setObjectName(QStringLiteral("CellProducts"));
-    m_products->setSelectionMode(QAbstractItemView::NoSelection);
-    m_products->setFocusPolicy(Qt::NoFocus);
-    m_products->setMinimumHeight(120);
-
-    m_hint = new QLabel(tr("Выберите ячейку на карте."));
-    m_hint->setObjectName(QStringLiteral("Muted"));
-    m_hint->setWordWrap(true);
-
-    m_place = new QPushButton(tr("Разместить сюда"));
-    m_place->setProperty("variant", QStringLiteral("secondary"));
-    m_move = new QPushButton(tr("Переместить"));
-    m_move->setProperty("variant", QStringLiteral("secondary"));
-    m_move->setToolTip(tr("Переместить товар из выбранной ячейки"));
-    m_pick = new QPushButton(tr("Отобрать отсюда"));
-    m_place->setEnabled(false);
-    m_move->setEnabled(false);
-    m_pick->setEnabled(false);
-
-    detailsLayout->addWidget(detailsTitle);
-    detailsLayout->addWidget(m_cellCode);
-    detailsLayout->addWidget(m_cellMeta);
-    detailsLayout->addLayout(detailsGrid);
-    detailsLayout->addWidget(productsTitle);
-    detailsLayout->addWidget(m_products, 1);
-    detailsLayout->addWidget(m_hint);
-    detailsLayout->addWidget(m_place);
-    detailsLayout->addWidget(m_move);
-    detailsLayout->addWidget(m_pick);
-
-    content->addWidget(mapCard, 1);
-    content->addWidget(detailsCard);
-    root->addLayout(content, 1);
-
-    connect(m_refresh, &QPushButton::clicked, this, &MapPage::refreshRequested);
-    connect(m_place, &QPushButton::clicked, this, &MapPage::placeRequested);
-    connect(m_move, &QPushButton::clicked, this, &MapPage::moveRequested);
-    connect(m_pick, &QPushButton::clicked, this, &MapPage::pickRequested);
-    connect(m_map, &WarehouseMapWidget::cellClicked, this, &MapPage::cellSelected);
+    connect(m_ui->refreshButton, &QPushButton::clicked, this, &MapPage::refreshRequested);
+    connect(m_ui->placeButton, &QPushButton::clicked, this, &MapPage::placeRequested);
+    connect(m_ui->moveButton, &QPushButton::clicked, this, &MapPage::moveRequested);
+    connect(m_ui->pickButton, &QPushButton::clicked, this, &MapPage::pickRequested);
+    connect(m_ui->addressSearch, &QLineEdit::returnPressed, this, &MapPage::findAddress);
+    connect(m_ui->findAddressButton, &QPushButton::clicked, this, &MapPage::findAddress);
+    connect(m_ui->addressSearch, &QLineEdit::textChanged, m_ui->addressResult, &QLabel::hide);
+    connect(m_ui->zoomInButton, &QPushButton::clicked,
+            m_ui->warehouseMap, &WarehouseMapWidget::zoomIn);
+    connect(m_ui->zoomOutButton, &QPushButton::clicked,
+            m_ui->warehouseMap, &WarehouseMapWidget::zoomOut);
+    connect(m_ui->resetViewButton, &QPushButton::clicked,
+            m_ui->warehouseMap, &WarehouseMapWidget::resetView);
+    connect(m_ui->warehouseMap, &WarehouseMapWidget::cellClicked, this,
+            [this](const QString &address) {
+                m_ui->addressResult->hide();
+                emit cellSelected(address);
+            });
     connect(&Theme::instance(), &Theme::changed, this, &MapPage::updateLegendStyles);
 
+    m_ui->addressResult->hide();
     updateLegendStyles();
 }
 
+MapPage::~MapPage() = default;
+
 void MapPage::setMapModel(WarehouseMapModel *model)
 {
-    m_map->setModel(model);
+    m_ui->warehouseMap->setModel(model);
 }
 
 void MapPage::setSelectedCell(const WarehouseCell &cell)
 {
     m_cell = cell;
-    m_map->setSelectedAddress(cell.address);
+    m_ui->warehouseMap->setSelectedAddress(cell.address);
     updateDetails();
 }
 
 void MapPage::clearSelection()
 {
     m_cell = {};
-    m_map->clearSelection();
-    m_cellCode->setText(tr("—"));
-    m_cellMeta->setText(tr("Нажмите на ячейку карты"));
-    m_total->setText(tr("—"));
-    m_positions->setText(tr("—"));
-    m_capacity->setText(tr("—"));
-    m_fill->setText(tr("—"));
-    m_products->clear();
-    m_hint->setText(tr("Выберите ячейку на карте."));
-    m_place->setEnabled(false);
-    m_move->setEnabled(false);
-    m_pick->setEnabled(false);
+    m_ui->warehouseMap->clearSelection();
+    m_ui->CellCode->setText(tr("—"));
+    m_ui->cellMetadata->setText(tr("Выберите ячейку на карте или найдите её по адресу"));
+    m_ui->totalValue->setText(tr("—"));
+    m_ui->positionsValue->setText(tr("—"));
+    m_ui->capacityValue->setText(tr("—"));
+    m_ui->fillValue->setText(tr("—"));
+    m_ui->CellProducts->clear();
+    m_ui->cellHint->setText(tr("Выберите ячейку на карте."));
+    m_ui->placeButton->setEnabled(false);
+    m_ui->moveButton->setEnabled(false);
+    m_ui->pickButton->setEnabled(false);
 }
 
 void MapPage::setSummary(int cells, int occupied)
 {
-    m_mapSummary->setText(tr("Ячеек: %1 · занято: %2").arg(cells).arg(occupied));
+    m_ui->mapSummary->setText(tr("Ячеек: %1 · занято: %2").arg(cells).arg(occupied));
 }
 
 void MapPage::setBusy(bool busy)
 {
-    m_refresh->setEnabled(!busy);
-    m_map->setEnabled(!busy);
+    m_ui->refreshButton->setEnabled(!busy);
+    m_ui->warehouseMap->setEnabled(!busy);
+    m_ui->addressSearch->setEnabled(!busy);
+    m_ui->findAddressButton->setEnabled(!busy);
+    m_ui->zoomInButton->setEnabled(!busy);
+    m_ui->zoomOutButton->setEnabled(!busy);
+    m_ui->resetViewButton->setEnabled(!busy);
+}
+
+void MapPage::findAddress()
+{
+    const QString address = m_ui->addressSearch->text().trimmed();
+    if (m_ui->warehouseMap->focusAddress(address)) {
+        m_ui->addressResult->hide();
+        return;
+    }
+
+    m_ui->addressResult->setText(address.isEmpty() ? tr("Введите адрес ячейки.")
+                                                  : tr("Ячейка с таким адресом не найдена."));
+    m_ui->addressResult->show();
+    m_ui->addressSearch->setFocus();
 }
 
 void MapPage::updateDetails()
@@ -511,40 +518,40 @@ void MapPage::updateDetails()
         return;
     }
 
-    m_cellCode->setText(m_cell.address);
+    m_ui->CellCode->setText(m_cell.address);
     QString meta = tr("Зона %1 · место %2").arg(m_cell.zone).arg(m_cell.column);
     if (m_cell.aisle > 0)
         meta += tr(" · проход %1").arg(m_cell.aisle);
     if (!m_cell.kind.isEmpty())
         meta += QStringLiteral("\n") + warehouseKindLabel(m_cell.kind);
-    m_cellMeta->setText(meta);
-    m_total->setText(QString::number(m_cell.total));
-    m_positions->setText(QString::number(m_cell.rows.size()));
-    m_capacity->setText(QString::number(m_cell.capacity));
-    m_fill->setText(QStringLiteral("%1%").arg(m_cell.fillPercent));
+    m_ui->cellMetadata->setText(meta);
+    m_ui->totalValue->setText(QString::number(m_cell.total));
+    m_ui->positionsValue->setText(QString::number(m_cell.rows.size()));
+    m_ui->capacityValue->setText(QString::number(m_cell.capacity));
+    m_ui->fillValue->setText(QStringLiteral("%1%").arg(m_cell.fillPercent));
 
-    m_products->clear();
+    m_ui->CellProducts->clear();
     if (m_cell.rows.isEmpty()) {
-        m_hint->setText(tr("Ячейка пуста — можно разместить товар."));
+        m_ui->cellHint->setText(tr("Ячейка пуста — можно разместить товар."));
     } else {
         for (const CellStock &row : m_cell.rows) {
             const QString amount = row.unit.isEmpty()
                 ? QString::number(row.quantity)
                 : QStringLiteral("%1 %2").arg(row.quantity).arg(row.unit);
             auto *item = new QListWidgetItem(
-                tr("%1 — %2").arg(row.name, amount), m_products);
+                tr("%1 — %2").arg(row.name, amount), m_ui->CellProducts);
             QString tooltip = QStringLiteral("%1 · %2").arg(row.sku, row.barcode);
             if (!row.lot.isEmpty())
                 tooltip += QStringLiteral("\nПартия: %1").arg(row.lot);
             item->setToolTip(tooltip);
         }
-        m_hint->setText(tr("Заполнено %1% от ёмкости. Можно отобрать позицию.")
+        m_ui->cellHint->setText(tr("Заполнено %1% от ёмкости. Можно отобрать позицию.")
                             .arg(m_cell.fillPercent));
     }
 
-    m_place->setEnabled(true);
-    m_move->setEnabled(m_cell.total > 0);
-    m_pick->setEnabled(m_cell.total > 0);
+    m_ui->placeButton->setEnabled(true);
+    m_ui->moveButton->setEnabled(m_cell.total > 0);
+    m_ui->pickButton->setEnabled(m_cell.total > 0);
 }
 
 void MapPage::updateLegendStyles()
@@ -553,12 +560,12 @@ void MapPage::updateLegendStyles()
     const QColor low = Theme::instance().color(Theme::Role::Success);
     const QColor mid = Theme::instance().color(Theme::Role::Warning);
     const QColor high = Theme::instance().color(Theme::Role::Danger);
-    m_legendFree->setStyleSheet(
+    m_ui->legendFree->setStyleSheet(
         QStringLiteral("color:%1; font-weight:600;").arg(free.name()));
-    m_legendLow->setStyleSheet(
+    m_ui->legendLow->setStyleSheet(
         QStringLiteral("color:%1; font-weight:600;").arg(low.name()));
-    m_legendMid->setStyleSheet(
+    m_ui->legendMid->setStyleSheet(
         QStringLiteral("color:%1; font-weight:600;").arg(mid.name()));
-    m_legendHigh->setStyleSheet(
+    m_ui->legendHigh->setStyleSheet(
         QStringLiteral("color:%1; font-weight:600;").arg(high.name()));
 }

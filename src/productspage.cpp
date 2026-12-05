@@ -1,9 +1,8 @@
 #include "productspage.h"
 #include "types.h"
+#include "ui_productspage.h"
 
 #include <QAbstractItemModel>
-#include <QFrame>
-#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
@@ -11,137 +10,25 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QTimer>
-#include <QVBoxLayout>
-
-namespace {
-
-QFrame *makeCard(QVBoxLayout **layout)
-{
-    auto *card = new QFrame;
-    card->setObjectName(QStringLiteral("Card"));
-    auto *cardLayout = new QVBoxLayout(card);
-    cardLayout->setContentsMargins(18, 18, 18, 18);
-    cardLayout->setSpacing(12);
-    *layout = cardLayout;
-    return card;
-}
-
-QLabel *makeSectionTitle(const QString &text)
-{
-    auto *label = new QLabel(text);
-    label->setObjectName(QStringLiteral("SectionTitle"));
-    return label;
-}
-
-}
 
 ProductsPage::ProductsPage(QWidget *parent)
     : QWidget(parent)
 {
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(28, 22, 28, 24);
-    root->setSpacing(16);
+    Ui::ProductsPage ui;
+    ui.setupUi(this);
+    m_refresh = ui.refreshButton;
+    m_productCount = ui.productCount;
+    m_search = ui.ProductSearch;
+    m_products = ui.ProductsTable;
+    m_stockSubtitle = ui.stockSubtitle;
+    m_stockSummary = ui.stockSummary;
+    m_stock = ui.StockTable;
+    m_place = ui.placeButton;
+    m_move = ui.moveButton;
+    m_pick = ui.pickButton;
 
-    auto *header = new QHBoxLayout;
-    auto *heading = new QVBoxLayout;
-    auto *title = new QLabel(tr("Товары и остатки"));
-    title->setObjectName(QStringLiteral("PageTitle"));
-    auto *subtitle = new QLabel(tr("Найдите товар, проверьте остатки по адресам и оформите операцию."));
-    subtitle->setObjectName(QStringLiteral("PageSubtitle"));
-    heading->addWidget(title);
-    heading->addWidget(subtitle);
-    heading->setSpacing(3);
-
-    m_refresh = new QPushButton(tr("Обновить"));
-    m_refresh->setProperty("variant", QStringLiteral("secondary"));
-
-    header->addLayout(heading);
-    header->addStretch();
-    header->addWidget(m_refresh);
-    root->addLayout(header);
-
-    auto *content = new QHBoxLayout;
-    content->setSpacing(16);
-
-    QVBoxLayout *productsLayout = nullptr;
-    QFrame *productsCard = makeCard(&productsLayout);
-    auto *productsHeader = new QHBoxLayout;
-    productsHeader->addWidget(makeSectionTitle(tr("Каталог товаров")));
-    productsHeader->addStretch();
-    m_productCount = new QLabel(tr("Найдено: 0"));
-    m_productCount->setObjectName(QStringLiteral("Muted"));
-    productsHeader->addWidget(m_productCount);
-
-    m_search = new QLineEdit;
-    m_search->setObjectName(QStringLiteral("ProductSearch"));
-    m_search->setPlaceholderText(tr("Поиск по названию или SKU"));
-    m_search->setClearButtonEnabled(true);
-
-    m_products = new QTableView;
-    m_products->setObjectName(QStringLiteral("ProductsTable"));
-    m_products->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_products->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_products->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_products->setAlternatingRowColors(true);
-    m_products->setSortingEnabled(false);
-    m_products->verticalHeader()->hide();
-    m_products->horizontalHeader()->setHighlightSections(false);
     m_products->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    m_products->setMinimumWidth(460);
-
-    productsLayout->addLayout(productsHeader);
-    productsLayout->addWidget(m_search);
-    productsLayout->addWidget(m_products, 1);
-
-    QVBoxLayout *stockLayout = nullptr;
-    QFrame *stockCard = makeCard(&stockLayout);
-    auto *stockHeader = new QHBoxLayout;
-    stockHeader->addWidget(makeSectionTitle(tr("Остатки по адресам")));
-    stockHeader->addStretch();
-
-    m_stockSubtitle = new QLabel(tr("Выберите товар"));
-    m_stockSubtitle->setObjectName(QStringLiteral("Muted"));
-    m_stockSubtitle->setWordWrap(true);
-
-    m_stock = new QTableView;
-    m_stock->setObjectName(QStringLiteral("StockTable"));
-    m_stock->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_stock->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_stock->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_stock->setAlternatingRowColors(true);
-    m_stock->setSortingEnabled(false);
-    m_stock->verticalHeader()->hide();
-    m_stock->horizontalHeader()->setHighlightSections(false);
     m_stock->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-
-    m_stockSummary = new QLabel(tr("Всего: —   Адресов: —"));
-    m_stockSummary->setObjectName(QStringLiteral("Muted"));
-
-    auto *stockFooter = new QHBoxLayout;
-    stockFooter->addStretch();
-    m_place = new QPushButton(tr("Разместить"));
-    m_place->setProperty("variant", QStringLiteral("secondary"));
-    m_move = new QPushButton(tr("Переместить"));
-    m_move->setProperty("variant", QStringLiteral("secondary"));
-    m_move->setToolTip(tr("Переместить товар из выбранной ячейки"));
-    m_pick = new QPushButton(tr("Отобрать"));
-    m_place->setEnabled(false);
-    m_move->setEnabled(false);
-    m_pick->setEnabled(false);
-
-    stockFooter->addWidget(m_place);
-    stockFooter->addWidget(m_move);
-    stockFooter->addWidget(m_pick);
-
-    stockLayout->addLayout(stockHeader);
-    stockLayout->addWidget(m_stockSubtitle);
-    stockLayout->addWidget(m_stockSummary);
-    stockLayout->addWidget(m_stock, 1);
-    stockLayout->addLayout(stockFooter);
-
-    content->addWidget(productsCard, 3);
-    content->addWidget(stockCard, 2);
-    root->addLayout(content, 1);
 
     m_debounce = new QTimer(this);
     m_debounce->setSingleShot(true);

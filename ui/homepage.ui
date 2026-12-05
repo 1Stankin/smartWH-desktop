@@ -1,0 +1,666 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>HomePage</class>
+ <widget class="QWidget" name="HomePage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1080</width>
+    <height>745</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="HomePageLayout" stretch="0,0,0,1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>14</number>
+   </property>
+   <property name="topMargin">
+    <number>22</number>
+   </property>
+   <property name="rightMargin">
+    <number>14</number>
+   </property>
+   <property name="bottomMargin">
+    <number>24</number>
+   </property>
+   <item>
+    <layout class="QHBoxLayout" name="headerLayout">
+     <item>
+      <layout class="QVBoxLayout" name="homeHeading">
+       <property name="spacing">
+        <number>3</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="greetingLabel">
+         <property name="styleRole" stdset="0">
+          <string notr="true">PageTitle</string>
+         </property>
+         <property name="text">
+          <string>Добрый день</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="dateLabel">
+         <property name="styleRole" stdset="0">
+          <string notr="true">PageSubtitle</string>
+         </property>
+         <property name="text">
+          <string>Склад №1 · %1</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <spacer name="headerSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="refreshAllButton">
+       <property name="text">
+        <string>Обновить</string>
+       </property>
+       <property name="variant" stdset="0">
+        <string notr="true">secondary</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QFrame" name="StatusBanner">
+     <property name="state" stdset="0">
+      <string notr="true">pending</string>
+     </property>
+     <layout class="QHBoxLayout" name="statusLayout" stretch="0,1">
+      <property name="spacing">
+       <number>12</number>
+      </property>
+      <property name="leftMargin">
+       <number>16</number>
+      </property>
+      <property name="topMargin">
+       <number>12</number>
+      </property>
+      <property name="rightMargin">
+       <number>16</number>
+      </property>
+      <property name="bottomMargin">
+       <number>12</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="StatusDot">
+        <property name="text">
+         <string>●</string>
+        </property>
+        <property name="state" stdset="0">
+         <string notr="true">pending</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QVBoxLayout" name="statusTextLayout">
+        <property name="spacing">
+         <number>1</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="StatusTitle">
+          <property name="text">
+           <string>Подключение к серверу</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="StatusSubtitle">
+          <property name="text">
+           <string>Проверяем состояние склада</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="metricsLayout" stretch="1,1,1,1">
+     <property name="spacing">
+      <number>14</number>
+     </property>
+     <item>
+      <widget class="QFrame" name="productsMetricCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">MetricCard</string>
+       </property>
+       <layout class="QHBoxLayout" name="productsMetricLayout" stretch="0,1">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>16</number>
+        </property>
+        <property name="topMargin">
+         <number>14</number>
+        </property>
+        <property name="rightMargin">
+         <number>16</number>
+        </property>
+        <property name="bottomMargin">
+         <number>14</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="productsIcon">
+          <property name="styleRole" stdset="0">
+           <string notr="true">MetricIcon</string>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QVBoxLayout" name="productsMetricText">
+          <property name="spacing">
+           <number>2</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="productsCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricCaption</string>
+            </property>
+            <property name="text">
+             <string>Товаров в каталоге</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="productsValue">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricValue</string>
+            </property>
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QFrame" name="cellsMetricCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">MetricCard</string>
+       </property>
+       <layout class="QHBoxLayout" name="cellsMetricLayout" stretch="0,1">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>16</number>
+        </property>
+        <property name="topMargin">
+         <number>14</number>
+        </property>
+        <property name="rightMargin">
+         <number>16</number>
+        </property>
+        <property name="bottomMargin">
+         <number>14</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="cellsIcon">
+          <property name="styleRole" stdset="0">
+           <string notr="true">MetricIcon</string>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QVBoxLayout" name="cellsMetricText">
+          <property name="spacing">
+           <number>2</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="cellsCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricCaption</string>
+            </property>
+            <property name="text">
+             <string>Ячеек с остатком</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="cellsValue">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricValue</string>
+            </property>
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QFrame" name="tasksMetricCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">MetricCard</string>
+       </property>
+       <layout class="QHBoxLayout" name="tasksMetricLayout" stretch="0,1">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>16</number>
+        </property>
+        <property name="topMargin">
+         <number>14</number>
+        </property>
+        <property name="rightMargin">
+         <number>16</number>
+        </property>
+        <property name="bottomMargin">
+         <number>14</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="tasksIcon">
+          <property name="styleRole" stdset="0">
+           <string notr="true">MetricIcon</string>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QVBoxLayout" name="tasksMetricText">
+          <property name="spacing">
+           <number>2</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="tasksCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricCaption</string>
+            </property>
+            <property name="text">
+             <string>Новых заданий</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="tasksValue">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricValue</string>
+            </property>
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QFrame" name="operationsMetricCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">MetricCard</string>
+       </property>
+       <layout class="QHBoxLayout" name="operationsMetricLayout" stretch="0,1">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>16</number>
+        </property>
+        <property name="topMargin">
+         <number>14</number>
+        </property>
+        <property name="rightMargin">
+         <number>16</number>
+        </property>
+        <property name="bottomMargin">
+         <number>14</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="operationsIcon">
+          <property name="styleRole" stdset="0">
+           <string notr="true">MetricIcon</string>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>42</width>
+            <height>42</height>
+           </size>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QVBoxLayout" name="operationsMetricText">
+          <property name="spacing">
+           <number>2</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="operationsCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricCaption</string>
+            </property>
+            <property name="text">
+             <string>Операций в журнале</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="operationsValue">
+            <property name="styleRole" stdset="0">
+             <string notr="true">MetricValue</string>
+            </property>
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="homeContentLayout" stretch="1,0">
+     <property name="spacing">
+      <number>16</number>
+     </property>
+     <item>
+      <widget class="QFrame" name="recentCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">Card</string>
+       </property>
+       <layout class="QVBoxLayout" name="recentLayout" stretch="0,1,1">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>18</number>
+        </property>
+        <property name="topMargin">
+         <number>18</number>
+        </property>
+        <property name="rightMargin">
+         <number>18</number>
+        </property>
+        <property name="bottomMargin">
+         <number>18</number>
+        </property>
+        <item>
+         <layout class="QHBoxLayout" name="recentHeader">
+          <item>
+           <widget class="QLabel" name="recentTitle">
+            <property name="styleRole" stdset="0">
+             <string notr="true">SectionTitle</string>
+            </property>
+            <property name="text">
+             <string>Последние операции</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="recentHeaderStretch">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint">
+             <size>
+              <width>0</width>
+              <height>0</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="viewJournalButton">
+            <property name="text">
+             <string>Весь журнал</string>
+            </property>
+            <property name="variant" stdset="0">
+             <string notr="true">link</string>
+            </property>
+            <property name="cursor">
+             <cursorShape>PointingHandCursor</cursorShape>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QTableWidget" name="RecentTable">
+          <property name="focusPolicy">
+           <enum>Qt::NoFocus</enum>
+          </property>
+          <property name="editTriggers">
+           <set>QAbstractItemView::NoEditTriggers</set>
+          </property>
+          <property name="alternatingRowColors">
+           <bool>true</bool>
+          </property>
+          <property name="selectionMode">
+           <enum>QAbstractItemView::NoSelection</enum>
+          </property>
+          <property name="showGrid">
+           <bool>false</bool>
+          </property>
+          <attribute name="horizontalHeaderHighlightSections">
+           <bool>false</bool>
+          </attribute>
+          <attribute name="verticalHeaderVisible">
+           <bool>false</bool>
+          </attribute>
+          <attribute name="verticalHeaderDefaultSectionSize">
+           <number>34</number>
+          </attribute>
+          <column>
+           <property name="text">
+            <string>Время</string>
+           </property>
+          </column>
+          <column>
+           <property name="text">
+            <string>Операция</string>
+           </property>
+          </column>
+          <column>
+           <property name="text">
+            <string>Товар</string>
+           </property>
+          </column>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="recentEmptyLabel">
+          <property name="styleRole" stdset="0">
+           <string notr="true">Muted</string>
+          </property>
+          <property name="text">
+           <string>Операций пока нет. Подтверждённые задания появятся здесь.</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QFrame" name="chartCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">Card</string>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>300</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>300</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <layout class="QVBoxLayout" name="chartLayout" stretch="0,0,1,0">
+        <property name="spacing">
+         <number>8</number>
+        </property>
+        <property name="leftMargin">
+         <number>18</number>
+        </property>
+        <property name="topMargin">
+         <number>18</number>
+        </property>
+        <property name="rightMargin">
+         <number>18</number>
+        </property>
+        <property name="bottomMargin">
+         <number>18</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="chartTitle">
+          <property name="styleRole" stdset="0">
+           <string notr="true">SectionTitle</string>
+          </property>
+          <property name="text">
+           <string>Заполненность склада</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="chartSubtitle">
+          <property name="styleRole" stdset="0">
+           <string notr="true">Muted</string>
+          </property>
+          <property name="text">
+           <string>По единицам товара</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="WarehouseFillChart" name="fillChart">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>210</width>
+            <height>210</height>
+           </size>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="fillCaption">
+          <property name="styleRole" stdset="0">
+           <string notr="true">Muted</string>
+          </property>
+          <property name="text">
+           <string>Занято 0 из 0 единиц</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>WarehouseFillChart</class>
+   <extends>QWidget</extends>
+   <header>homepage.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources />
+ <connections />
+</ui>

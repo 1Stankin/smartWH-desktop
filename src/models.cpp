@@ -34,6 +34,22 @@ void ProductTableModel::setProducts(const QList<Product> &products)
     endResetModel();
 }
 
+void ProductTableModel::setStockTotals(const QHash<QString, int> &totals)
+{
+    bool changed = false;
+    for (Product &product : m_products) {
+        const int total = totals.value(product.sku);
+        if (product.total != total) {
+            product.total = total;
+            changed = true;
+        }
+    }
+
+    if (changed)
+        emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1),
+                         {Qt::DisplayRole, Qt::ToolTipRole});
+}
+
 Product ProductTableModel::productAt(int row) const
 {
     if (row < 0 || row >= m_products.size())

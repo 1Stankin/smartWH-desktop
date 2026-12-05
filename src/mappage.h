@@ -6,10 +6,12 @@
 #include <QPointF>
 #include <QWidget>
 
-class QLabel;
-class QListWidget;
-class QPushButton;
+#include <memory>
+
+namespace Ui { class MapPage; }
+
 class WarehouseMapModel;
+class QTransform;
 
 class WarehouseMapWidget : public QWidget
 {
@@ -21,6 +23,10 @@ public:
     void setModel(WarehouseMapModel *model);
     void setSelectedAddress(const QString &address);
     void clearSelection();
+    bool focusAddress(const QString &address);
+    void zoomIn();
+    void zoomOut();
+    void resetView();
 
     QSize sizeHint() const override;
 
@@ -30,17 +36,30 @@ signals:
 protected:
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
     void leaveEvent(QEvent *event) override;
 
 private:
     void rebuildLayout();
-    QString cellAtPosition(const QPointF &position) const;
+    qreal fitScale() const;
+    QTransform viewTransform() const;
+    void zoomAt(qreal zoom, const QPointF &anchor);
+    void setViewCenter(const QPointF &center);
+    const LayoutRack *rackAtPosition(const QPointF &position) const;
+    QString addressForRack(const LayoutRack *rack) const;
 
     WarehouseMapModel *m_model = nullptr;
     MapLayout m_layout;
     QString m_selectedAddress;
     QString m_hoveredAddress;
+    qreal m_zoom = 1.0;
+    QPointF m_viewCenter;
+    QPointF m_pressPosition;
+    QPointF m_dragOrigin;
+    bool m_mousePressed = false;
+    bool m_dragging = false;
 };
 
 class MapPage : public QWidget
@@ -49,6 +68,7 @@ class MapPage : public QWidget
 
 public:
     explicit MapPage(QWidget *parent = nullptr);
+    ~MapPage() override;
 
     void setMapModel(WarehouseMapModel *model);
     void setSelectedCell(const WarehouseCell &cell);
@@ -66,24 +86,8 @@ signals:
 private:
     void updateDetails();
     void updateLegendStyles();
+    void findAddress();
 
-    WarehouseMapWidget *m_map = nullptr;
-    QLabel *m_mapSummary = nullptr;
-    QLabel *m_cellCode = nullptr;
-    QLabel *m_cellMeta = nullptr;
-    QLabel *m_total = nullptr;
-    QLabel *m_positions = nullptr;
-    QLabel *m_capacity = nullptr;
-    QLabel *m_fill = nullptr;
-    QLabel *m_hint = nullptr;
-    QLabel *m_legendFree = nullptr;
-    QLabel *m_legendLow = nullptr;
-    QLabel *m_legendMid = nullptr;
-    QLabel *m_legendHigh = nullptr;
-    QListWidget *m_products = nullptr;
-    QPushButton *m_refresh = nullptr;
-    QPushButton *m_place = nullptr;
-    QPushButton *m_move = nullptr;
-    QPushButton *m_pick = nullptr;
+    std::unique_ptr<Ui::MapPage> m_ui;
     WarehouseCell m_cell;
 };

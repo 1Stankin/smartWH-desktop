@@ -1,27 +1,24 @@
 #include "dialogs.h"
+#include "apiclient.h"
 #include "appconfig.h"
 #include "domain.h"
+#include "jsoncodec.h"
 #include "theme.h"
+#include "ui_confirmdialog.h"
+#include "ui_settingsdialog.h"
+#include "ui_taskdialog.h"
 
-#include <QComboBox>
-#include <QDialogButtonBox>
-#include <QFormLayout>
-#include <QFrame>
-#include <QGridLayout>
-#include <QLabel>
-#include <QLineEdit>
 #include <QMessageBox>
+#include <QNetworkReply>
 #include <QPushButton>
 #include <QSignalBlocker>
-#include <QSpinBox>
+#include <QTimer>
 #include <QUrl>
-#include <QVBoxLayout>
 
 namespace {
 
-QDialogButtonBox *makeButtons(QDialog *dialog, const QString &acceptText)
+void configureButtons(QDialog *dialog, QDialogButtonBox *buttons, const QString &acceptText)
 {
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     QPushButton *ok = buttons->button(QDialogButtonBox::Ok);
     ok->setText(acceptText);
     QPushButton *cancel = buttons->button(QDialogButtonBox::Cancel);
@@ -29,7 +26,6 @@ QDialogButtonBox *makeButtons(QDialog *dialog, const QString &acceptText)
     cancel->setProperty("variant", QStringLiteral("secondary"));
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-    return buttons;
 }
 
 QString productLabel(const Product &product)
@@ -49,69 +45,36 @@ QString productLabel(const Product &product)
 TaskDialog::TaskDialog(const QList<Product> &products,
                        const QHash<QString, int> &availableAtSource,
                        const QHash<QString, int> &freeCapacityAtTarget,
-                       const TaskDraft &preset, QWidget *parent)
+                       const TaskDraft &preset, QWidget *parent, ApiClient *api)
     : QDialog(parent)
     , m_products(products)
     , m_availableAtSource(availableAtSource)
     , m_freeCapacityAtTarget(freeCapacityAtTarget)
+    , m_api(api)
 {
-    setWindowTitle(tr("Новое задание"));
-    setMinimumWidth(560);
+    Ui::TaskDialog ui;
+    ui.setupUi(this);
+    m_type = ui.operationType;
+    m_product = ui.product;
+    m_quantity = ui.quantity;
+    m_from = ui.fromAddress;
+    m_to = ui.toAddress;
+    m_availability = ui.Muted;
+    m_capacityHint = ui.capacityHint;
+    m_placementSuggestions = ui.placementSuggestions;
+    m_suggestionsStatus = ui.suggestionsStatus;
+    m_suggestionsStatus->setTextFormat(Qt::PlainText);
+    m_suggestions = ui.suggestions;
+    m_suggestionsTimer = new QTimer(this);
+    m_suggestionsTimer->setSingleShot(true);
+    m_suggestionsTimer->setInterval(250);
+    configureButtons(this, ui.buttons, tr("Создать"));
+    m_ok = ui.buttons->button(QDialogButtonBox::Ok);
 
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(24, 22, 24, 20);
-    root->setSpacing(14);
-
-    auto *title = new QLabel(tr("Новое складское задание"));
-    title->setObjectName(QStringLiteral("PageTitle"));
-    auto *subtitle = new QLabel(tr("Операция появится в очереди и будет выполнена после подтверждения."));
-    subtitle->setObjectName(QStringLiteral("PageSubtitle"));
-    root->addWidget(title);
-    root->addWidget(subtitle);
-
-    auto *form = new QFormLayout;
-    form->setHorizontalSpacing(18);
-    form->setVerticalSpacing(10);
-
-    m_type = new QComboBox;
     m_type->addItem(taskTypeLabel(TaskType::Place), taskTypeKey(TaskType::Place));
     m_type->addItem(taskTypeLabel(TaskType::Move), taskTypeKey(TaskType::Move));
     if (!m_availableAtSource.isEmpty())
         m_type->addItem(taskTypeLabel(TaskType::Pick), taskTypeKey(TaskType::Pick));
-
-    m_product = new QComboBox;
-
-    m_quantity = new QSpinBox;
-    m_quantity->setRange(1, 100000);
-    m_quantity->setValue(1);
-
-    m_from = new QLineEdit;
-    m_from->setObjectName(QStringLiteral("CodeInput"));
-    m_from->setPlaceholderText(tr("Например, A-1-1"));
-    m_to = new QLineEdit;
-    m_to->setObjectName(QStringLiteral("CodeInput"));
-    m_to->setPlaceholderText(tr("Например, A-1-2"));
-
-    form->addRow(tr("Операция"), m_type);
-    form->addRow(tr("Товар"), m_product);
-    form->addRow(tr("Количество"), m_quantity);
-    form->addRow(tr("Откуда"), m_from);
-    form->addRow(tr("Куда"), m_to);
-    root->addLayout(form);
-
-    m_availability = new QLabel;
-    m_availability->setObjectName(QStringLiteral("Muted"));
-    m_availability->setWordWrap(true);
-    m_capacityHint = new QLabel;
-    m_capacityHint->setObjectName(QStringLiteral("Muted"));
-    m_capacityHint->setWordWrap(true);
-    m_capacityHint->setVisible(false);
-    root->addWidget(m_availability);
-    root->addWidget(m_capacityHint);
-
-    auto *buttons = makeButtons(this, tr("Создать"));
-    m_ok = buttons->button(QDialogButtonBox::Ok);
-    root->addWidget(buttons);
 
     int typeIndex = m_type->findData(taskTypeKey(preset.type));
     if (typeIndex < 0)
@@ -135,16 +98,30 @@ TaskDialog::TaskDialog(const QList<Product> &products,
         updateAddressFields();
         updateProductList();
         updateTargetCapacity();
+        schedulePlacementSuggestions();
     });
     connect(m_product, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
         updateAvailability();
+        schedulePlacementSuggestions();
     });
     connect(m_to, &QLineEdit::textChanged, this, [this] {
         updateTargetCapacity();
+        if (m_suggestions->count() > 0) {
+            const int index = m_suggestions->findData(normalizeAddress(m_to->text()));
+            m_suggestions->setCurrentIndex(qMax(0, index));
+        }
     });
     connect(m_quantity, qOverload<int>(&QSpinBox::valueChanged), this, [this] {
         updateTargetCapacity();
+        schedulePlacementSuggestions();
     });
+    connect(m_suggestionsTimer, &QTimer::timeout, this, &TaskDialog::loadPlacementSuggestions);
+    connect(m_suggestions, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+        const QString address = m_suggestions->itemData(index).toString();
+        if (!address.isEmpty())
+            m_to->setText(address);
+    });
+    schedulePlacementSuggestions();
 }
 
 TaskDraft TaskDialog::draft() const
@@ -379,82 +356,111 @@ void TaskDialog::updateOkState()
     m_ok->setEnabled(ok);
 }
 
+void TaskDialog::schedulePlacementSuggestions()
+{
+    ++m_suggestionsRevision;
+    m_suggestionsTimer->stop();
+    m_suggestions->clear();
+    m_suggestions->hide();
+
+    const bool canSuggest = m_api && taskTypeFromKey(m_type->currentData().toString()) == TaskType::Place
+        && !m_product->currentData().toString().isEmpty();
+    m_placementSuggestions->setVisible(canSuggest);
+    if (!canSuggest)
+        return;
+
+    m_suggestionsStatus->setText(tr("Ищем подходящие ячейки…"));
+    m_suggestionsStatus->show();
+    m_suggestionsTimer->start();
+}
+
+void TaskDialog::loadPlacementSuggestions()
+{
+    const quint64 revision = m_suggestionsRevision;
+    const quint64 serverGeneration = m_api->serverGeneration();
+    const int quantity = m_quantity->value();
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("sku"), m_product->currentData().toString());
+    query.addQueryItem(QStringLiteral("qty"), QString::number(quantity));
+    QNetworkReply *reply = m_api->get(QStringLiteral("placement/suggest"), query);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, revision, serverGeneration, quantity] {
+        if (revision != m_suggestionsRevision || serverGeneration != m_api->serverGeneration())
+            return;
+
+        if (!ApiClient::isSuccess(reply)) {
+            m_suggestionsStatus->setText(tr("Не удалось загрузить подсказки размещения. "
+                                            "Адрес можно ввести вручную."));
+            return;
+        }
+
+        bool ok = false;
+        const QJsonObject payload = JsonCodec::objectFromPayload(reply->readAll(), &ok, nullptr);
+        const QJsonValue suggestions = payload.value(QStringLiteral("suggestions"));
+        if (!ok || !suggestions.isArray()) {
+            m_suggestionsStatus->setText(tr("Сервер вернул некорректные подсказки размещения. "
+                                            "Адрес можно ввести вручную."));
+            return;
+        }
+
+        m_suggestions->addItem(tr("Выбрать подходящую ячейку"));
+        for (const QJsonValue &item : suggestions.toArray()) {
+            const QJsonObject cell = item.toObject();
+            const QString address = normalizeAddress(cell.value(QStringLiteral("address")).toString());
+            const int freeCapacity = cell.value(QStringLiteral("free")).toInt();
+            if (address.isEmpty() || freeCapacity < quantity)
+                continue;
+            m_suggestions->addItem(tr("%1 · свободно %2 ед.").arg(address).arg(freeCapacity),
+                                   address);
+        }
+
+        if (m_suggestions->count() == 1) {
+            m_suggestionsStatus->setText(tr("Нет ячеек со свободным местом для этого количества."));
+            return;
+        }
+
+        const int index = m_suggestions->findData(normalizeAddress(m_to->text()));
+        m_suggestions->setCurrentIndex(qMax(0, index));
+        m_suggestionsStatus->hide();
+        m_suggestions->show();
+    });
+}
+
 ConfirmDialog::ConfirmDialog(const Task &task, QWidget *parent)
     : QDialog(parent)
     , m_task(task)
 {
-    setWindowTitle(tr("Подтверждение задания"));
-    setMinimumWidth(500);
-
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(24, 22, 24, 20);
-    root->setSpacing(14);
-
-    auto *title = new QLabel(tr("Подтвердить задание #%1").arg(task.id));
-    title->setObjectName(QStringLiteral("PageTitle"));
-    auto *subtitle = new QLabel(
-        task.typeLabel.isEmpty() ? taskTypeLabel(task.type) : task.typeLabel);
-    subtitle->setObjectName(QStringLiteral("PageSubtitle"));
-    root->addWidget(title);
-    root->addWidget(subtitle);
-
-    auto *summary = new QFrame;
-    summary->setObjectName(QStringLiteral("SummaryCard"));
-    auto *summaryLayout = new QGridLayout(summary);
-    summaryLayout->setContentsMargins(14, 12, 14, 12);
-    summaryLayout->setHorizontalSpacing(14);
-    summaryLayout->setVerticalSpacing(7);
-
-    int row = 0;
-    auto addRow = [&](const QString &caption, const QString &value) {
-        auto *captionLabel = new QLabel(caption);
-        captionLabel->setObjectName(QStringLiteral("Muted"));
-        auto *valueLabel = new QLabel(value);
-        valueLabel->setWordWrap(true);
-        summaryLayout->addWidget(captionLabel, row, 0);
-        summaryLayout->addWidget(valueLabel, row, 1);
-        ++row;
-    };
-
-    addRow(tr("Товар"), QStringLiteral("%1 · %2").arg(task.sku, task.productName));
-    if (!task.fromAddress.isEmpty())
-        addRow(tr("Откуда"), task.fromAddress);
-    if (!task.toAddress.isEmpty())
-        addRow(tr("Куда"), task.toAddress);
+    Ui::ConfirmDialog ui;
+    ui.setupUi(this);
+    ui.PageTitle->setText(ui.PageTitle->text().arg(task.id));
+    ui.PageSubtitle->setText(task.typeLabel.isEmpty() ? taskTypeLabel(task.type) : task.typeLabel);
+    ui.productValue->setText(QStringLiteral("%1 · %2").arg(task.sku, task.productName));
+    ui.fromValue->setText(task.fromAddress);
+    ui.fromCaption->setVisible(!task.fromAddress.isEmpty());
+    ui.fromValue->setVisible(!task.fromAddress.isEmpty());
+    ui.toValue->setText(task.toAddress);
+    ui.toCaption->setVisible(!task.toAddress.isEmpty());
+    ui.toValue->setVisible(!task.toAddress.isEmpty());
     const QString amount = task.unit.isEmpty()
         ? QString::number(task.quantity)
         : QStringLiteral("%1 %2").arg(task.quantity).arg(task.unit);
-    addRow(tr("Количество"), amount);
-    root->addWidget(summary);
-
-    auto *form = new QFormLayout;
-    form->setHorizontalSpacing(18);
-    form->setVerticalSpacing(10);
+    ui.quantityValue->setText(amount);
 
     if (task.type == TaskType::Pick) {
-        m_scannedCode = new QLineEdit(task.barcode);
-        m_scannedCode->setObjectName(QStringLiteral("CodeInput"));
-        m_scannedCode->setPlaceholderText(tr("Отсканируйте или введите штрихкод"));
-        form->addRow(tr("Штрихкод"), m_scannedCode);
+        m_scannedCode = ui.CodeInput;
+        ui.Muted->setText(tr("Отсканируйте штрихкод с товара или введите его вручную."));
+    } else {
+        ui.formLayout->removeRow(ui.CodeInput);
     }
 
-    m_actualQuantity = new QSpinBox;
-    m_actualQuantity->setRange(1, 100000);
-    m_actualQuantity->setValue(qMax(1, task.quantity));
+    m_actualQuantity = ui.actualQuantity;
+    m_actualQuantity->setMaximum(qMax(1, task.quantity));
+    m_actualQuantity->setValue(m_actualQuantity->maximum());
     if (!task.unit.isEmpty())
         m_actualQuantity->setSuffix(QStringLiteral(" %1").arg(task.unit));
-    form->addRow(tr("Фактически"), m_actualQuantity);
-    root->addLayout(form);
-
-    auto *hint = new QLabel(
-        task.type == TaskType::Pick
-            ? tr("Для отбора сервер сверит штрихкод с товаром задания.")
-            : tr("После подтверждения сервер изменит остатки в одной транзакции."));
-    hint->setObjectName(QStringLiteral("Muted"));
-    hint->setWordWrap(true);
-    root->addWidget(hint);
-
-    root->addWidget(makeButtons(this, tr("Подтвердить")));
+    configureButtons(this, ui.buttons, tr("Подтвердить"));
+    if (m_scannedCode)
+        m_scannedCode->setFocus();
 }
 
 QString ConfirmDialog::scannedCode() const
@@ -481,36 +487,11 @@ SettingsDialog::SettingsDialog(AppConfig *config, QWidget *parent)
     : QDialog(parent)
     , m_config(config)
 {
-    setWindowTitle(tr("Настройки"));
-    setMinimumWidth(540);
-
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(24, 22, 24, 20);
-    root->setSpacing(14);
-
-    auto *title = new QLabel(tr("Подключение к серверу"));
-    title->setObjectName(QStringLiteral("PageTitle"));
-    auto *subtitle = new QLabel(tr("Адрес FastAPI-сервера WMS без суффикса /api."));
-    subtitle->setObjectName(QStringLiteral("PageSubtitle"));
-    root->addWidget(title);
-    root->addWidget(subtitle);
-
-    auto *form = new QFormLayout;
-    form->setHorizontalSpacing(18);
-    form->setVerticalSpacing(10);
-    m_baseUrl = new QLineEdit(config->baseUrl());
-    m_baseUrl->setPlaceholderText(QStringLiteral("http://127.0.0.1:8000"));
-    form->addRow(tr("Адрес сервера"), m_baseUrl);
-    root->addLayout(form);
-
-    auto *hint = new QLabel(
-        tr("Используются GET /state, GET /products, GET /tasks, GET /log и POST /tasks. "
-           "Светлая и тёмная тема переключается кнопкой в верхней панели."));
-    hint->setObjectName(QStringLiteral("Muted"));
-    hint->setWordWrap(true);
-    root->addWidget(hint);
-
-    root->addWidget(makeButtons(this, tr("Сохранить")));
+    Ui::SettingsDialog ui;
+    ui.setupUi(this);
+    m_baseUrl = ui.baseUrl;
+    m_baseUrl->setText(config->baseUrl());
+    configureButtons(this, ui.buttons, tr("Сохранить"));
 }
 
 void SettingsDialog::accept()
