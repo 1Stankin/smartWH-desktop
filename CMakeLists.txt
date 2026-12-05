@@ -114,7 +114,16 @@ if(SMARTWH_BUILD_TESTS)
     target_include_directories(smartWH-desktop PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_compile_definitions(smartWH-desktop PRIVATE SMARTWH_FONT_CHECK)
     add_test(NAME packagedfontcheck COMMAND smartWH-desktop --check-fonts)
-    set_tests_properties(packagedfontcheck PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    if(WIN32 AND Qt6_VERSION VERSION_GREATER_EQUAL "6.8")
+        # Inspect the engine that shaped each glyph run, only in the font probe.
+        target_link_libraries(smartWH-desktop PRIVATE Qt6::GuiPrivate)
+        target_compile_definitions(smartWH-desktop PRIVATE SMARTWH_CHECK_DIRECTWRITE)
+        set_tests_properties(packagedfontcheck PROPERTIES ENVIRONMENT
+            "QT_QPA_PLATFORM=windows:fontengine=gdi:nodirectwrite")
+    else()
+        set_tests_properties(packagedfontcheck PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
+    set_tests_properties(packagedfontcheck PROPERTIES TIMEOUT 30)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
     set(TEST_SOURCES ${PROJECT_SOURCES})
     list(REMOVE_ITEM TEST_SOURCES src/main.cpp)
@@ -133,7 +142,7 @@ if(SMARTWH_BUILD_TESTS)
     add_test(NAME motion_high_dpi COMMAND operatorworkflowtest
         sidebarAdaptsAndRemembersWidePreference
         sidebarReversesFromCurrentWidthAndFinishesWithReducedMotion
-        slidingSidebarKeepsWorkspaceStillAndInteractive
+        slidingSidebarKeepsContentAndIconsAligned
         themeTransitionKeepsTheVisibleFrameOnReversal
         themeTransitionFinishesOnResizeOrReducedMotion
         replacingNotificationReversesFadeAndRestartsLifetime

@@ -81,8 +81,7 @@ HomePage::HomePage(LogTableModel *log, QWidget *parent)
 {
     m_ui->setupUi(this);
     setMinimumWidth(1); // Allow the scroll area's viewport to trigger reflow.
-    setAttribute(Qt::WA_StyledBackground, true);
-    m_tile.load(QStringLiteral(":/assets/BG_Tile.png"));
+    setAttribute(Qt::WA_OpaquePaintEvent);
 
     const QString date = QLocale(QLocale::Russian)
                              .toString(QDate::currentDate(), QStringLiteral("d MMMM, dddd"));
@@ -165,6 +164,7 @@ void HomePage::setConnectionState(ConnectionStatus status)
 
 void HomePage::updateIcons()
 {
+    m_tile = QPixmap(); // Rebuild the tinted background for the new theme.
     const QColor ink = Theme::instance().color(Theme::Role::Accent);
     const QList<QLabel *> icons = {m_ui->productsIcon, m_ui->cellsIcon,
                                   m_ui->tasksIcon, m_ui->operationsIcon};
@@ -177,14 +177,26 @@ void HomePage::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event)
 
-    QPainter painter(this);
-    if (m_tile.isNull()) {
-        painter.fillRect(rect(), Theme::instance().color(Theme::Role::Background));
-        return;
+    const qreal scale = devicePixelRatioF();
+    if (m_tile.isNull() || !qFuzzyCompare(m_tile.devicePixelRatioF(), scale)) {
+        const QPixmap source(QStringLiteral(":/assets/BG_Tile.png"));
+        if (!source.isNull()) {
+            // Composite the tile once at screen density; resizing then only copies opaque pixels.
+            m_tile = QPixmap(source.size() * scale);
+            m_tile.fill(Theme::instance().color(Theme::Role::Background));
+            {
+                QPainter tilePainter(&m_tile);
+                tilePainter.drawPixmap(m_tile.rect(), source);
+                tilePainter.fillRect(m_tile.rect(), Theme::instance().isDark()
+                    ? QColor(30, 30, 30, 215) : QColor(255, 255, 255, 140));
+            }
+            m_tile.setDevicePixelRatio(scale);
+        }
     }
-    painter.drawTiledPixmap(rect(), m_tile);
-    const QColor overlay = Theme::instance().isDark()
-        ? QColor(30, 30, 30, 215)
-        : QColor(255, 255, 255, 140);
-    painter.fillRect(rect(), overlay);
+
+    QPainter painter(this);
+    if (m_tile.isNull())
+        painter.fillRect(rect(), Theme::instance().color(Theme::Role::Background));
+    else
+        painter.drawTiledPixmap(rect(), m_tile);
 }

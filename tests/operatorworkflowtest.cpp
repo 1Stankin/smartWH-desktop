@@ -655,7 +655,7 @@ private slots:
         Theme::instance().setReducedMotion(false);
     }
 
-    void slidingSidebarKeepsWorkspaceStillAndInteractive()
+    void slidingSidebarKeepsContentAndIconsAligned()
     {
         QSettings().remove(QStringLiteral("ui/sidebarExpanded"));
         Theme::instance().setReducedMotion(false);
@@ -669,25 +669,61 @@ private slots:
         window.show();
         auto *menu = window.findChild<QPushButton *>("SidebarToggle");
         auto *animation = window.findChild<QVariantAnimation *>("SidebarWidthAnimation");
-        QVERIFY(menu && animation);
+        auto *bar = window.findChild<QFrame *>("Sidebar");
+        auto *logo = window.findChild<QLabel *>("BrandLogo");
+        auto *navigation = window.findChild<QListWidget *>("Navigation");
+        auto *settings = window.findChild<QPushButton *>("settingsButton");
+        QVERIFY(menu && animation && bar && logo && navigation && settings);
+
+        // Mark the actual painted icons, since the containing widgets change width.
+        QPixmap marker(18, 18);
+        marker.fill(Qt::magenta);
+        QIcon icon(marker);
+        icon.addPixmap(marker, QIcon::Selected);
+        icon.addPixmap(marker, QIcon::Active);
+        navigation->item(0)->setIcon(icon);
+        settings->setIcon(icon);
+        const auto iconPosition = [](QWidget *widget) {
+            const QImage image = widget->grab().toImage();
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == QColor(Qt::magenta))
+                        return QPoint(x, y);
+            return QPoint(-1, -1);
+        };
+        const QPoint navIcon = iconPosition(navigation);
+        const QPoint settingsIcon = iconPosition(settings);
+        QVERIFY(navIcon.x() >= 0 && settingsIcon.x() >= 0);
+        const QPoint logoPosition = logo->pos();
+        const int actionInset = action->mapTo(&window, QPoint()).x() - bar->width();
+        const int toggleInset = menu->mapTo(&window, QPoint()).x() - bar->width();
+
+        for (const int target : {72, 244}) {
+            menu->click();
+            animation->pause();
+            for (const int time : {0, 16, 48, 80, 120, 144, 160}) {
+                animation->setCurrentTime(time);
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+                QCOMPARE(action->mapTo(&window, QPoint()).x(), bar->width() + actionInset);
+                QCOMPARE(menu->mapTo(&window, QPoint()).x(), bar->width() + toggleInset);
+                QCOMPARE(logo->pos(), logoPosition);
+                QCOMPARE(iconPosition(navigation), navIcon);
+                QCOMPARE(iconPosition(settings), settingsIcon);
+                QCOMPARE(window.childAt(action->mapTo(&window, action->rect().center())),
+                         static_cast<QWidget *>(action));
+                QCOMPARE(window.childAt(menu->mapTo(&window, menu->rect().center())),
+                         static_cast<QWidget *>(menu));
+            }
+            QCOMPARE(bar->width(), target);
+        }
+        // A navigation click during the slide must not force its geometry to the endpoint.
         menu->click();
-        animation->setCurrentTime(50);
-        QApplication::processEvents();
-        const QRect workspace(page->mapTo(&window, QPoint()), page->size());
-        animation->setCurrentTime(110);
-        QApplication::processEvents();
-        QCOMPARE(QRect(page->mapTo(&window, QPoint()), page->size()), workspace);
-        const QPoint hit = action->mapTo(&window, action->rect().center());
-        QCOMPARE(window.childAt(hit), static_cast<QWidget *>(action));
-        QCOMPARE(window.childAt(menu->mapTo(&window, menu->rect().center())), static_cast<QWidget *>(menu));
-        QSignalSpy opened(action, &QPushButton::clicked);
-        QTest::mouseClick(action, Qt::LeftButton);
-        QCOMPARE(opened.count(), 1);
+        animation->setCurrentTime(60);
+        const int currentWidth = bar->width();
         window.setCurrentPage(1);
-        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
-        QVERIFY(window.centralWidget()->layout()->isEnabled());
-        const auto *bar = window.findChild<QFrame *>("Sidebar");
-        QVERIFY(bar);
+        QCOMPARE(bar->width(), currentWidth);
+        QCOMPARE(animation->state(), QAbstractAnimation::Running);
+        animation->setCurrentTime(animation->duration());
         QCOMPARE(bar->width(), 72);
         QSettings().remove(QStringLiteral("ui/sidebarExpanded"));
     }

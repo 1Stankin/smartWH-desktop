@@ -13,6 +13,10 @@
 #include <QTemporaryDir>
 #include <QTextLayout>
 
+#ifdef SMARTWH_CHECK_DIRECTWRITE
+#include <QtGui/private/qrawfont_p.h>
+#endif
+
 // Compare actual glyph outlines so that synthetic bold and system fallbacks also fail.
 static bool usesFace(const QFont &font, const QString &face, const QString &widgetName)
 {
@@ -26,6 +30,13 @@ static bool usesFace(const QFont &font, const QString &face, const QString &widg
     if (outlines.isEmpty() || runs.isEmpty())
         return false;
     for (const QGlyphRun &run : runs) {
+#ifdef SMARTWH_CHECK_DIRECTWRITE
+        const auto *engine = QRawFontPrivate::get(run.rawFont())->fontEngine;
+        if (!engine || engine->type() != QFontEngine::DirectWrite) {
+            qCritical() << widgetName << "expected DirectWrite for" << face;
+            return false;
+        }
+#endif
         if (run.rawFont().fontTable("glyf") != outlines || run.glyphIndexes().contains(0)) {
             qCritical() << widgetName << "expected" << face << "got"
                         << run.rawFont().familyName() << run.rawFont().styleName();

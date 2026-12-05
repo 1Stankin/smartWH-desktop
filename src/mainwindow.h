@@ -5,14 +5,12 @@
 #include <QMainWindow>
 
 class QFrame;
-class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
 class QResizeEvent;
 class QListWidget;
 class QStackedWidget;
-class QVBoxLayout;
 class QVariantAnimation;
 class QTimer;
 class QGraphicsOpacityEffect;
@@ -49,8 +47,6 @@ private:
     void updateSidebarForWidth(int width);
     void setSidebarCompact(bool compact, bool animate);
     void styleSidebar(bool compact);
-    void finishSidebarPageTransition();
-    void positionSlidingSidebar();
 
     QListWidget *m_navigation = nullptr;
     QStackedWidget *m_stack = nullptr;
@@ -66,14 +62,10 @@ private:
     QPushButton *m_settingsButton = nullptr;
     QPushButton *m_sidebarToggle = nullptr;
     QFrame *m_sidebar = nullptr;
-    QVBoxLayout *m_sidebarLayout = nullptr;
     QLabel *m_logo = nullptr;
     QLabel *m_brandTitle = nullptr;
     bool m_sidebarCompact = false;
     bool m_sidebarForcedCompact = false;
     bool m_sidebarExpandedPreference = true;
     QVariantAnimation *m_sidebarAnimation = nullptr;
-    QWidget *m_contentArea = nullptr;
-    QHBoxLayout *m_topBarLayout = nullptr;
-    QMargins m_topBarMargins;
 };

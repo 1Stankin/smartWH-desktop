@@ -15,6 +15,26 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include <shobjidl.h>
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+static void selectWindowsDirectWrite()
+{
+    // Qt 6.8's native Windows font backend is DirectWrite. A legacy fontengine
+    // or nodirectwrite option inherited from another Qt app takes precedence.
+    auto platforms = qEnvironmentVariable("QT_QPA_PLATFORM", QStringLiteral("windows")).split(';');
+    for (QString &platform : platforms) {
+        auto options = platform.split(':');
+        if (options.first().compare(QStringLiteral("windows"), Qt::CaseInsensitive) != 0)
+            continue;
+        options.removeIf([](const QString &option) {
+            return option.startsWith(QStringLiteral("fontengine=")) || option == QStringLiteral("nodirectwrite");
+        });
+        options.append(QStringLiteral("fontengine=native"));
+        platform = options.join(':');
+    }
+    qputenv("QT_QPA_PLATFORM", platforms.join(';').toUtf8());
+}
+#endif
 #endif
 
 int main(int argc, char *argv[])
@@ -24,6 +44,9 @@ int main(int argc, char *argv[])
     QApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 #endif
 #ifdef Q_OS_WIN
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    selectWindowsDirectWrite();
+#endif
     // Matches the Start menu shortcut across upgrades and portable builds.
     if (FAILED(SetCurrentProcessExplicitAppUserModelID(L"1Stankin.SmartWarehouse.Desktop")))
         qWarning("Could not register the Windows application ID");
@@ -48,7 +71,7 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_WIN
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/smartwh.ico")));
 #else
-    QApplication::setWindowIcon(Theme::instance().logoIcon());
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/logo-dark.svg")));
 #endif
 
 #ifdef SMARTWH_FONT_CHECK

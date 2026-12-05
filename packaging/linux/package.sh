@@ -18,7 +18,7 @@ debversion=${version/-/\~}
 pkg="$work/deb"
 install -Dm755 "$binary" "$pkg/usr/bin/smartWH-desktop"
 install -Dm644 "$repo/packaging/linux/smartwh-desktop.desktop" "$pkg/usr/share/applications/smartwh-desktop.desktop"
-install -Dm644 "$repo/assets/logo.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/smartwh-desktop.svg"
+install -Dm644 "$repo/assets/logo-dark.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/smartwh-desktop.svg"
 doc="$pkg/usr/share/doc/smartwh-desktop"
 install -Dm644 "$repo/LICENSE" "$doc/copyright"
 install -m644 "$repo"/packaging/licenses/*.txt "$doc/"
