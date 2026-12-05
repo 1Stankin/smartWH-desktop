@@ -64,6 +64,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_navigation = ui.Navigation;
     m_navigation->setItemDelegate(new NavigationDelegate(m_navigation));
     m_stack = ui.Content;
+    m_contentArea = ui.contentArea;
+    m_topBarLayout = ui.topBarLayout;
+    m_topBarMargins = m_topBarLayout->contentsMargins();
     m_connection = ui.ConnectionPill;
     m_connectionText = ui.ConnectionText;
     m_search = ui.GlobalSearch;
@@ -109,8 +112,11 @@ MainWindow::MainWindow(QWidget *parent)
     m_sidebarAnimation->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_sidebarAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &width) {
         m_sidebar->setFixedWidth(width.toInt());
+        if (!centralWidget()->layout()->isEnabled())
+            positionSlidingSidebar();
     });
     connect(m_sidebarAnimation, &QVariantAnimation::finished, this, [this] {
+        finishSidebarPageTransition();
         styleSidebar(m_sidebarCompact);
     });
     connect(&Theme::instance(), &Theme::motionPreferenceChanged, this, [this](bool reduced) {
@@ -123,6 +129,10 @@ MainWindow::MainWindow(QWidget *parent)
         m_sidebarExpandedPreference = !m_sidebarExpandedPreference;
         QSettings().setValue(QStringLiteral("ui/sidebarExpanded"), m_sidebarExpandedPreference);
         setSidebarCompact(!m_sidebarExpandedPreference, true);
+    });
+    connect(m_stack, &QStackedWidget::currentChanged, this, [this] {
+        if (m_sidebarAnimation->state() == QAbstractAnimation::Running)
+            setSidebarCompact(m_sidebarCompact, false);
     });
     connect(m_navigation, &QListWidget::currentRowChanged,
             m_stack, &QStackedWidget::setCurrentIndex);
@@ -182,8 +192,11 @@ void MainWindow::addPage(const QString &title, QWidget *page)
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    if (m_sidebarAnimation)
+    if (m_sidebarAnimation) {
         updateSidebarForWidth(event->size().width());
+        if (!centralWidget()->layout()->isEnabled())
+            positionSlidingSidebar();
+    }
     if (m_statusMessage && m_statusMessage->isVisible())
         positionStatusMessage();
 }
@@ -219,6 +232,7 @@ void MainWindow::setSidebarCompact(bool compact, bool animate)
     if (!animate || Theme::instance().reducedMotion() || m_sidebar->width() == target) {
         m_sidebarAnimation->stop();
         m_sidebar->setFixedWidth(target);
+        finishSidebarPageTransition();
         styleSidebar(compact);
         return;
     }
@@ -226,11 +240,46 @@ void MainWindow::setSidebarCompact(bool compact, bool animate)
         return;
 
     m_sidebarAnimation->stop();
+    if (centralWidget()->layout()->isEnabled()) {
+        // Lay out the workspace once, then reveal it behind the sliding sidebar.
+        centralWidget()->layout()->setEnabled(false);
+        m_sidebar->raise();
+        positionSlidingSidebar();
+    }
     if (compact)
         styleSidebar(true);
     m_sidebarAnimation->setStartValue(m_sidebar->width());
     m_sidebarAnimation->setEndValue(target);
     m_sidebarAnimation->start();
+}
+
+void MainWindow::positionSlidingSidebar()
+{
+    const QRect bounds = centralWidget()->rect();
+    const int width = m_sidebar->width();
+    m_contentArea->setGeometry(QStyle::visualRect(layoutDirection(), bounds,
+        QRect(CompactSidebarWidth, 0, bounds.width() - CompactSidebarWidth, bounds.height())));
+    m_sidebar->setGeometry(QStyle::visualRect(layoutDirection(), bounds,
+        QRect(0, 0, width, bounds.height())));
+
+    // Keep the search and menu controls visible and clickable along the moving edge.
+    auto margins = m_topBarMargins;
+    if (layoutDirection() == Qt::RightToLeft)
+        margins.setRight(margins.right() + width - CompactSidebarWidth);
+    else
+        margins.setLeft(margins.left() + width - CompactSidebarWidth);
+    m_topBarLayout->setContentsMargins(margins);
+}
+
+void MainWindow::finishSidebarPageTransition()
+{
+    auto *layout = centralWidget()->layout();
+    if (layout->isEnabled())
+        return;
+    m_topBarLayout->setContentsMargins(m_topBarMargins);
+    layout->setEnabled(true);
+    layout->invalidate();
+    layout->activate();
 }
 
 void MainWindow::styleSidebar(bool compact)

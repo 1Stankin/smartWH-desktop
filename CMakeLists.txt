@@ -133,6 +133,7 @@ if(SMARTWH_BUILD_TESTS)
     add_test(NAME motion_high_dpi COMMAND operatorworkflowtest
         sidebarAdaptsAndRemembersWidePreference
         sidebarReversesFromCurrentWidthAndFinishesWithReducedMotion
+        slidingSidebarKeepsWorkspaceStillAndInteractive
         themeTransitionKeepsTheVisibleFrameOnReversal
         themeTransitionFinishesOnResizeOrReducedMotion
         replacingNotificationReversesFadeAndRestartsLifetime

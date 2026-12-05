@@ -5,6 +5,7 @@
 #include <QMainWindow>
 
 class QFrame;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -48,6 +49,8 @@ private:
     void updateSidebarForWidth(int width);
     void setSidebarCompact(bool compact, bool animate);
     void styleSidebar(bool compact);
+    void finishSidebarPageTransition();
+    void positionSlidingSidebar();
 
     QListWidget *m_navigation = nullptr;
     QStackedWidget *m_stack = nullptr;
@@ -70,4 +73,7 @@ private:
     bool m_sidebarForcedCompact = false;
     bool m_sidebarExpandedPreference = true;
     QVariantAnimation *m_sidebarAnimation = nullptr;
+    QWidget *m_contentArea = nullptr;
+    QHBoxLayout *m_topBarLayout = nullptr;
+    QMargins m_topBarMargins;
 };

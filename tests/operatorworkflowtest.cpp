@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QLayout>
 #include <QLabel>
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
@@ -652,6 +653,43 @@ private slots:
         QCOMPARE(restored->width(), 244);
         settings.remove(key);
         Theme::instance().setReducedMotion(false);
+    }
+
+    void slidingSidebarKeepsWorkspaceStillAndInteractive()
+    {
+        QSettings().remove(QStringLiteral("ui/sidebarExpanded"));
+        Theme::instance().setReducedMotion(false);
+        MainWindow window;
+        auto *page = new QWidget;
+        auto *action = new QPushButton(QStringLiteral("Открыть товар"), page);
+        action->setGeometry(350, 60, 160, 40);
+        window.addPage(QStringLiteral("Склад"), page);
+        window.addPage(QStringLiteral("Задания"), new QWidget);
+        window.resize(1280, 700);
+        window.show();
+        auto *menu = window.findChild<QPushButton *>("SidebarToggle");
+        auto *animation = window.findChild<QVariantAnimation *>("SidebarWidthAnimation");
+        QVERIFY(menu && animation);
+        menu->click();
+        animation->setCurrentTime(50);
+        QApplication::processEvents();
+        const QRect workspace(page->mapTo(&window, QPoint()), page->size());
+        animation->setCurrentTime(110);
+        QApplication::processEvents();
+        QCOMPARE(QRect(page->mapTo(&window, QPoint()), page->size()), workspace);
+        const QPoint hit = action->mapTo(&window, action->rect().center());
+        QCOMPARE(window.childAt(hit), static_cast<QWidget *>(action));
+        QCOMPARE(window.childAt(menu->mapTo(&window, menu->rect().center())), static_cast<QWidget *>(menu));
+        QSignalSpy opened(action, &QPushButton::clicked);
+        QTest::mouseClick(action, Qt::LeftButton);
+        QCOMPARE(opened.count(), 1);
+        window.setCurrentPage(1);
+        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
+        QVERIFY(window.centralWidget()->layout()->isEnabled());
+        const auto *bar = window.findChild<QFrame *>("Sidebar");
+        QVERIFY(bar);
+        QCOMPARE(bar->width(), 72);
+        QSettings().remove(QStringLiteral("ui/sidebarExpanded"));
     }
 
     void sidebarReversesFromCurrentWidthAndFinishesWithReducedMotion()
