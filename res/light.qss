@@ -220,8 +220,56 @@ QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
 }
 
 QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    width: 30px;
     border: none;
-    width: 26px;
+    border-top-right-radius: 9px;
+    border-bottom-right-radius: 9px;
+}
+
+QSpinBox::up-button, QSpinBox::down-button {
+    subcontrol-origin: padding;
+    width: 30px;
+    background-color: #F7F7F7;
+    border: none;
+    border-left: 1px solid #E6E6E6;
+}
+
+QSpinBox::up-button {
+    subcontrol-position: top right;
+    border-top-right-radius: 9px;
+    border-bottom: 1px solid #E6E6E6;
+}
+
+QSpinBox::down-button {
+    subcontrol-position: bottom right;
+    border-bottom-right-radius: 9px;
+}
+
+QComboBox::drop-down:enabled:hover,
+QSpinBox::up-button:on:hover, QSpinBox::down-button:on:hover {
+    background-color: #FDECEC;
+}
+
+QComboBox::down-arrow, QSpinBox::down-arrow {
+    image: url(:/icons/light/chevron-down.svg);
+    width: 16px;
+    height: 16px;
+}
+
+QSpinBox::up-arrow {
+    image: url(:/icons/light/chevron-up.svg);
+    width: 16px;
+    height: 16px;
+}
+
+QComboBox::down-arrow:disabled, QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off {
+    image: url(:/icons/light/chevron-down-disabled.svg);
+}
+
+QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off {
+    image: url(:/icons/light/chevron-up-disabled.svg);
 }
 
 QComboBox QAbstractItemView {

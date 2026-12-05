@@ -5,6 +5,7 @@
 #include "ui_mappage.h"
 
 #include <QApplication>
+#include <QFontMetricsF>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
@@ -253,13 +254,17 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
             painter.drawRoundedRect(tile, radius, radius);
 
             if (filled && tile.width() > 12 && tile.height() > 10) {
+                const QString quantity = QString::number(rack.totalUnits);
                 QFont valueFont = Theme::monoFont();
-                valueFont.setPixelSize(qBound(7, int(tile.height() * 0.42), 11));
                 valueFont.setBold(true);
+                valueFont.setPixelSize(qMax(7, int(tile.height() * 0.42)));
+                const qreal textWidth = QFontMetricsF(valueFont, this).horizontalAdvance(quantity);
+                const qreal availableWidth = tile.width() - 4.0;
+                if (textWidth > availableWidth)
+                    valueFont.setPixelSize(qMax(1, int(valueFont.pixelSize() * availableWidth / textWidth)));
                 painter.setFont(valueFont);
                 painter.setPen(Theme::instance().color(Theme::Role::MapText));
-                painter.drawText(tile, Qt::AlignCenter,
-                                 QString::number(rack.totalUnits));
+                painter.drawText(tile, Qt::AlignCenter, quantity);
             }
 
             const bool selected = !m_selectedAddress.isEmpty()

@@ -1,4 +1,5 @@
 #include "maincontroller.h"
+#include "theme.h"
 #include "apiclient.h"
 #include "appconfig.h"
 #include "dialogs.h"
@@ -15,6 +16,7 @@
 #include <QAbstractButton>
 #include <QDialog>
 #include <QMessageBox>
+#include <QStyle>
 
 #include <algorithm>
 
@@ -534,6 +536,8 @@ void MainController::deleteTask(const QString &taskId)
     QMessageBox box(QMessageBox::Question, tr("Удаление задания"),
                     tr("Удалить задание #%1?").arg(taskId),
                     QMessageBox::Yes | QMessageBox::No, m_window);
+    const int iconSize = box.style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, &box);
+    box.setIconPixmap(Theme::instance().deleteIcon().pixmap(iconSize, iconSize));
     box.setInformativeText(tr("Остатки и записи в журнале сохранятся. Восстановить задание нельзя."));
     box.setDefaultButton(QMessageBox::No);
     box.button(QMessageBox::Yes)->setText(tr("Удалить"));

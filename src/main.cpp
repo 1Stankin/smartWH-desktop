@@ -7,7 +7,6 @@
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QTranslator>
-#include <QStyleFactory>
 
 int main(int argc, char *argv[])
 {
@@ -19,7 +18,7 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName(QStringLiteral("smartWH"));
     QApplication::setApplicationName(QStringLiteral("smartWH-desktop"));
     QApplication::setApplicationDisplayName(QStringLiteral("Smart Warehouse"));
-    QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    Theme::installStyle();
 
     QTranslator qtTranslator;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
