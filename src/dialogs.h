@@ -8,6 +8,7 @@
 
 class ApiClient;
 class AppConfig;
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -109,4 +110,5 @@ private:
     QLabel *m_datasetMessage = nullptr;
     AppConfig *m_config = nullptr;
     QLineEdit *m_baseUrl = nullptr;
+    QCheckBox *m_reducedMotion = nullptr;
 };

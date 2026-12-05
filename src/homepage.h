@@ -2,14 +2,13 @@
 
 #include "connectionstatus.h"
 
-#include "types.h"
-
 #include <QPixmap>
 #include <QWidget>
 
 #include <memory>
 
 namespace Ui { class HomePage; }
+class LogTableModel;
 
 class WarehouseFillChart : public QWidget
 {
@@ -33,12 +32,11 @@ class HomePage : public QWidget
     Q_OBJECT
 
 public:
-    explicit HomePage(QWidget *parent = nullptr);
+    explicit HomePage(LogTableModel *log, QWidget *parent = nullptr);
     ~HomePage() override;
 
     void setMetrics(int products, int cells, int occupied, int newTasks, int operations,
                     int units, int capacity);
-    void setRecentOperations(const QList<LogEntry> &entries);
     void setConnectionState(ConnectionStatus status);
 
 signals:

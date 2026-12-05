@@ -41,6 +41,8 @@ set(PROJECT_SOURCES
     src/apiclient.cpp
     src/theme.h
     src/theme.cpp
+    src/themetransition.h
+    src/themetransition.cpp
     src/models.h
     src/models.cpp
     src/services.h
@@ -121,6 +123,22 @@ if(SMARTWH_BUILD_TESTS)
     target_link_libraries(healthmonitor_test PRIVATE Qt${QT_VERSION_MAJOR}::Test Qt${QT_VERSION_MAJOR}::Network)
     add_test(NAME healthmonitor_test COMMAND healthmonitor_test)
     add_test(NAME operatorworkflowtest COMMAND operatorworkflowtest)
+    add_test(NAME motion_high_dpi COMMAND operatorworkflowtest
+        sidebarAdaptsAndRemembersWidePreference
+        sidebarReversesFromCurrentWidthAndFinishesWithReducedMotion
+        themeTransitionKeepsTheVisibleFrameOnReversal
+        themeTransitionFinishesOnResizeOrReducedMotion
+        replacingNotificationReversesFadeAndRestartsLifetime
+        motionKeepsWarehouseContext)
+    if(WIN32)
+        set(motion_platform windows)
+    else()
+        set(motion_platform offscreen)
+    endif()
+    set_tests_properties(motion_high_dpi PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=${motion_platform};QT_SCALE_FACTOR=1.5"
+        TIMEOUT 90
+    )
     set_tests_properties(operatorworkflowtest PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 120

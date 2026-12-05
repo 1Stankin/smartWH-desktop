@@ -55,7 +55,7 @@ void MainController::start()
 
 void MainController::buildUi()
 {
-    m_homePage = new HomePage;
+    m_homePage = new HomePage(m_logModel);
 
     m_productsPage = new ProductsPage;
     m_productsPage->setProductsModel(m_productModel);
@@ -133,9 +133,11 @@ void MainController::connectSignals()
             this, &MainController::applyProductFilter);
     connect(m_productsPage, &ProductsPage::productSelectionChanged, this,
             [this](const QString &sku) {
-                m_selectedProductSku = sku;
-                m_selectedStockAddress.clear();
-                m_productsPage->clearStockSelection();
+                if (sku != m_selectedProductSku) {
+                    m_selectedProductSku = sku;
+                    m_selectedStockAddress.clear();
+                    m_productsPage->clearStockSelection();
+                }
                 updateStockForProduct(sku);
             });
     connect(m_productsPage, &ProductsPage::stockSelectionChanged, this,
@@ -322,7 +324,6 @@ void MainController::connectSignals()
             [this](const QList<LogEntry> &entries) {
                 m_logModel->setEntries(entries);
                 m_journalPage->setSummary(entries.size());
-                m_homePage->setRecentOperations(entries);
                 m_logCount = entries.size();
                 updateHomeMetrics();
             });
@@ -385,7 +386,6 @@ void MainController::clearWarehouse()
     applyTaskFilter();
     m_logModel->setEntries({});
     m_journalPage->setSummary(0);
-    m_homePage->setRecentOperations({});
     updateHomeMetrics();
 }
 

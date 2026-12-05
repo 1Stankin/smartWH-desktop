@@ -40,6 +40,8 @@ public:
     Mode mode() const { return m_mode; }
     bool isDark() const { return m_mode == Mode::Dark; }
 
+    bool reducedMotion() const { return m_reducedMotion; }
+    void setReducedMotion(bool reduced);
     void setMode(Mode mode);
     void toggle();
     void apply();
@@ -58,6 +60,7 @@ public:
 
 signals:
     void changed();
+    void motionPreferenceChanged(bool reduced);
 
 private:
     explicit Theme(QObject *parent = nullptr);
@@ -66,4 +69,5 @@ private:
     void saveMode() const;
 
     Mode m_mode = Mode::Light;
+    bool m_reducedMotion = false;
 };

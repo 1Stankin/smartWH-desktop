@@ -1,5 +1,5 @@
 #include "productspage.h"
-#include "types.h"
+#include "models.h"
 #include "ui_productspage.h"
 
 #include <QAbstractItemModel>
@@ -56,12 +56,14 @@ ProductsPage::ProductsPage(QWidget *parent)
 void ProductsPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    m_contentLayout->setDirection(width() < 800 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const auto direction = width() < 800 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (m_contentLayout->direction() != direction)
+        m_contentLayout->setDirection(direction);
 }
 
 void ProductsPage::setProductsModel(QAbstractItemModel *model)
 {
-    m_products->setModel(model);
+    setSortableTableModel(m_products, model);
     if (!model)
         return;
     if (model->columnCount() > 1)
@@ -78,7 +80,7 @@ void ProductsPage::setProductsModel(QAbstractItemModel *model)
 
 void ProductsPage::setStockModel(QAbstractItemModel *model)
 {
-    m_stock->setModel(model);
+    setSortableTableModel(m_stock, model);
     if (!model)
         return;
     if (model->columnCount() > 0)

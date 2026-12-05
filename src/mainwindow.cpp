@@ -1,9 +1,12 @@
 #include "mainwindow.h"
 #include "theme.h"
+#include "themetransition.h"
 #include "ui_mainwindow.h"
 
 #include <QApplication>
 #include <QFrame>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -12,8 +15,9 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QSettings>
+#include <QVariantAnimation>
 #include <QStackedWidget>
-#include <QStatusBar>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTimer>
@@ -21,6 +25,8 @@
 namespace {
 
 constexpr int CompactSidebarBreakpoint = 1120;
+constexpr int RestoreSidebarBreakpoint = 1160;
+constexpr int SidebarAnimationMs = 160;
 constexpr int CompactSidebarWidth = 72;
 constexpr int ExpandedSidebarWidth = 244;
 
@@ -69,15 +75,54 @@ MainWindow::MainWindow(QWidget *parent)
     m_logo = ui.BrandLogo;
     m_brandTitle = ui.BrandTitle;
 
-    statusBar()->showMessage(tr("Готово"));
+    m_statusMessage = new QLabel(this);
+    m_statusMessage->setObjectName(QStringLiteral("StatusMessage"));
+    m_statusMessage->setTextFormat(Qt::PlainText);
+    m_statusMessage->setWordWrap(true);
+    m_statusMessage->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_statusMessage->hide();
+    m_statusOpacity = new QGraphicsOpacityEffect(m_statusMessage);
+    m_statusOpacity->setOpacity(0.0);
+    m_statusMessage->setGraphicsEffect(m_statusOpacity);
+    m_statusFade = new QPropertyAnimation(m_statusOpacity, "opacity", m_statusMessage);
+    connect(m_statusFade, &QPropertyAnimation::finished, this, [this] {
+        finishStatusFade(m_statusFade->endValue().toReal() > 0);
+    });
+    connect(&Theme::instance(), &Theme::motionPreferenceChanged, this, [this](bool reduced) {
+        if (reduced && m_statusFade->state() == QAbstractAnimation::Running) {
+            m_statusFade->stop();
+            finishStatusFade(m_statusFade->endValue().toReal() > 0);
+        }
+    });
+    m_statusTimeout = new QTimer(m_statusMessage);
+    m_statusTimeout->setSingleShot(true);
+    connect(m_statusTimeout, &QTimer::timeout, this, [this] { fadeStatusMessage(false); });
+
     connect(ui.refreshPageButton, &QPushButton::clicked, this, [this] {
         if (auto *scroll = qobject_cast<QScrollArea *>(m_stack->currentWidget()))
             emit refreshRequested(scroll->widget());
     });
     connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
+    m_sidebarAnimation = new QVariantAnimation(this);
+    m_sidebarAnimation->setObjectName(QStringLiteral("SidebarWidthAnimation"));
+    m_sidebarAnimation->setDuration(SidebarAnimationMs);
+    m_sidebarAnimation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_sidebarAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &width) {
+        m_sidebar->setFixedWidth(width.toInt());
+    });
+    connect(m_sidebarAnimation, &QVariantAnimation::finished, this, [this] {
+        styleSidebar(m_sidebarCompact);
+    });
+    connect(&Theme::instance(), &Theme::motionPreferenceChanged, this, [this](bool reduced) {
+        if (reduced && m_sidebarAnimation->state() == QAbstractAnimation::Running)
+            setSidebarCompact(m_sidebarCompact, false);
+    });
     connect(m_sidebarToggle, &QPushButton::clicked, this, [this] {
-        m_sidebarManuallySet = true;
-        setSidebarCompact(!m_sidebarCompact);
+        if (m_sidebarForcedCompact)
+            return;
+        m_sidebarExpandedPreference = !m_sidebarExpandedPreference;
+        QSettings().setValue(QStringLiteral("ui/sidebarExpanded"), m_sidebarExpandedPreference);
+        setSidebarCompact(!m_sidebarExpandedPreference, true);
     });
     connect(m_navigation, &QListWidget::currentRowChanged,
             m_stack, &QStackedWidget::setCurrentIndex);
@@ -94,9 +139,8 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_search, &QLineEdit::returnPressed, this, [this] {
         emit globalSearchRequested(m_search->text().trimmed());
     });
-    connect(m_themeButton, &QPushButton::clicked, this, [] {
-        Theme::instance().toggle();
-    });
+    auto *themeTransition = new ThemeTransition(this);
+    connect(m_themeButton, &QPushButton::clicked, themeTransition, &ThemeTransition::toggleTheme);
     connect(&Theme::instance(), &Theme::changed, this, [this] {
         updateThemeButton();
         updateLogo();
@@ -110,12 +154,15 @@ MainWindow::MainWindow(QWidget *parent)
 
     updateThemeButton();
     updateLogo();
-    setSidebarCompact(width() < CompactSidebarBreakpoint);
+    m_sidebarExpandedPreference = QSettings().value(QStringLiteral("ui/sidebarExpanded"), true).toBool();
+    m_sidebarForcedCompact = width() < CompactSidebarBreakpoint;
+    m_sidebarToggle->setVisible(!m_sidebarForcedCompact);
+    setSidebarCompact(m_sidebarForcedCompact || !m_sidebarExpandedPreference, false);
 }
 
 void MainWindow::addPage(const QString &title, QWidget *page)
 {
-    auto *item = new QListWidgetItem(m_sidebarCompact ? QString() : title, m_navigation);
+    auto *item = new QListWidgetItem(m_navigation->property("compact").toBool() ? QString() : title, m_navigation);
     item->setData(Qt::AccessibleTextRole, title);
     item->setToolTip(title);
     item->setSizeHint(QSize(0, 46));
@@ -135,15 +182,62 @@ void MainWindow::addPage(const QString &title, QWidget *page)
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    const bool compact = event->size().width() < CompactSidebarBreakpoint;
-    if (m_sidebar && !m_sidebarManuallySet && compact != m_sidebarCompact)
-        setSidebarCompact(compact);
+    if (m_sidebarAnimation)
+        updateSidebarForWidth(event->size().width());
+    if (m_statusMessage && m_statusMessage->isVisible())
+        positionStatusMessage();
 }
 
-void MainWindow::setSidebarCompact(bool compact)
+void MainWindow::updateSidebarForWidth(int width)
 {
+    const int threshold = isVisible() && m_sidebarForcedCompact
+        ? RestoreSidebarBreakpoint : CompactSidebarBreakpoint;
+    const bool forced = width < threshold;
+    if (forced == m_sidebarForcedCompact)
+        return;
+
+    m_sidebarForcedCompact = forced;
+    m_sidebarToggle->setVisible(!forced);
+    setSidebarCompact(forced || !m_sidebarExpandedPreference, isVisible());
+}
+
+void MainWindow::setSidebarCompact(bool compact, bool animate)
+{
+    const bool changed = compact != m_sidebarCompact;
     m_sidebarCompact = compact;
-    m_sidebar->setFixedWidth(compact ? CompactSidebarWidth : ExpandedSidebarWidth);
+    const int target = compact ? CompactSidebarWidth : ExpandedSidebarWidth;
+
+    const QString action = compact ? tr("Развернуть боковую панель")
+                                   : tr("Свернуть боковую панель");
+    const QKeySequence shortcut(Qt::CTRL | Qt::Key_B);
+    m_sidebarToggle->setIcon(Theme::instance().sidebarIcon(compact));
+    m_sidebarToggle->setShortcut(m_sidebarForcedCompact ? QKeySequence() : shortcut);
+    m_sidebarToggle->setAccessibleName(action);
+    m_sidebarToggle->setToolTip(
+        tr("%1 (%2)").arg(action, shortcut.toString(QKeySequence::NativeText)));
+
+    if (!animate || Theme::instance().reducedMotion() || m_sidebar->width() == target) {
+        m_sidebarAnimation->stop();
+        m_sidebar->setFixedWidth(target);
+        styleSidebar(compact);
+        return;
+    }
+    if (!changed && m_sidebarAnimation->state() == QAbstractAnimation::Running)
+        return;
+
+    m_sidebarAnimation->stop();
+    if (compact)
+        styleSidebar(true);
+    m_sidebarAnimation->setStartValue(m_sidebar->width());
+    m_sidebarAnimation->setEndValue(target);
+    m_sidebarAnimation->start();
+}
+
+void MainWindow::styleSidebar(bool compact)
+{
+    if (m_navigation->property("compact").isValid()
+        && m_navigation->property("compact").toBool() == compact)
+        return;
     const int horizontalMargin = compact ? 10 : 16;
     m_sidebarLayout->setContentsMargins(horizontalMargin, 22, horizontalMargin, 16);
     m_brandTitle->setVisible(!compact);
@@ -161,15 +255,6 @@ void MainWindow::setSidebarCompact(bool compact)
         QListWidgetItem *item = m_navigation->item(i);
         item->setText(compact ? QString() : item->data(Qt::AccessibleTextRole).toString());
     }
-
-    const QString action = compact ? tr("Развернуть боковую панель")
-                                   : tr("Свернуть боковую панель");
-    const QKeySequence shortcut(Qt::CTRL | Qt::Key_B);
-    m_sidebarToggle->setIcon(Theme::instance().sidebarIcon(compact));
-    m_sidebarToggle->setShortcut(shortcut);
-    m_sidebarToggle->setAccessibleName(action);
-    m_sidebarToggle->setToolTip(
-        tr("%1 (%2)").arg(action, shortcut.toString(QKeySequence::NativeText)));
 }
 
 void MainWindow::setCurrentPage(int index)
@@ -202,13 +287,52 @@ void MainWindow::setConnectionState(ConnectionStatus status)
 
 void MainWindow::showStatusMessage(const QString &message, int timeout)
 {
-    statusBar()->showMessage(message, timeout);
-    if (timeout > 0) {
-        QTimer::singleShot(timeout, this, [this, message] {
-            if (statusBar()->currentMessage() == message)
-                statusBar()->clearMessage();
-        });
+    m_statusTimeout->stop();
+    m_statusDuration = timeout;
+    if (!message.isEmpty()) {
+        m_statusMessage->setText(message);
+        positionStatusMessage();
+        m_statusMessage->show();
+        m_statusMessage->raise();
     }
+    fadeStatusMessage(!message.isEmpty());
+}
+
+void MainWindow::fadeStatusMessage(bool visible)
+{
+    const qreal target = visible ? 1.0 : 0.0;
+    if (m_statusFade->state() == QAbstractAnimation::Running
+        && m_statusFade->endValue().toReal() == target)
+        return;
+
+    m_statusFade->stop();
+    const qreal current = m_statusOpacity->opacity();
+    if (current == target || Theme::instance().reducedMotion()) {
+        finishStatusFade(visible);
+        return;
+    }
+    m_statusFade->setStartValue(current);
+    m_statusFade->setEndValue(target);
+    m_statusFade->setDuration(visible ? 100 : 120);
+    m_statusFade->start();
+}
+
+void MainWindow::finishStatusFade(bool visible)
+{
+    m_statusOpacity->setOpacity(visible ? 1.0 : 0.0);
+    if (!visible)
+        m_statusMessage->hide();
+    else if (m_statusDuration > 0)
+        m_statusTimeout->start(m_statusDuration);
+}
+
+void MainWindow::positionStatusMessage()
+{
+    constexpr int margin = 16;
+    m_statusMessage->setMaximumWidth(qBound(1, width() - 2 * margin, 520));
+    m_statusMessage->adjustSize();
+    m_statusMessage->move(width() - margin - m_statusMessage->width(),
+                          height() - margin - m_statusMessage->height());
 }
 
 void MainWindow::updateThemeButton()

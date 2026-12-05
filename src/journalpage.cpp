@@ -18,7 +18,7 @@ JournalPage::JournalPage(QWidget *parent)
 
 void JournalPage::setEntriesModel(LogTableModel *model)
 {
-    m_entries->setModel(model);
+    setSortableTableModel(m_entries, model, 0, Qt::DescendingOrder);
     if (model && model->columnCount() > 2)
         m_entries->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
 }

@@ -6,18 +6,25 @@
 #include "mappage.h"
 #include "models.h"
 #include "services.h"
+#include "productspage.h"
+#include "taskspage.h"
 #include "theme.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHostAddress>
+#include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QLabel>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
 #include <QDir>
 #include <QListView>
+#include <QListWidget>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -28,12 +35,14 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStatusBar>
 #include <QTableView>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrlQuery>
+#include <QVariantAnimation>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -215,6 +224,129 @@ private slots:
         Theme::instance().apply();
     }
 
+    void themeTransitionKeepsTheVisibleFrameOnReversal()
+    {
+        auto &theme = Theme::instance();
+        const auto initialMode = theme.mode();
+        theme.setReducedMotion(false);
+        MainWindow window;
+        auto *toggle = window.findChild<QPushButton *>(QStringLiteral("ThemeButton"));
+        auto *overlay = window.findChild<QWidget *>(QStringLiteral("ThemeTransition"));
+        QVERIFY(toggle && overlay);
+        auto *fade = overlay->findChild<QVariantAnimation *>();
+        QVERIFY(fade);
+        window.show();
+        QVERIFY(!overlay->isVisible());
+        QVERIFY(overlay->testAttribute(Qt::WA_TransparentForMouseEvents));
+        QCOMPARE(overlay->focusPolicy(), Qt::NoFocus);
+
+        // A solid tile lets the test sample the real composite at any screen density.
+        QWidget tile(&window);
+        tile.setGeometry(10, 10, 20, 20);
+        auto colorTile = [&] {
+            tile.setStyleSheet(theme.isDark() ? QStringLiteral("background-color: black")
+                                              : QStringLiteral("background-color: white"));
+        };
+        connect(&theme, &Theme::changed, &tile, colorTile);
+        colorTile();
+        tile.show();
+        auto sample = [&] {
+            const QPixmap frame = window.grab();
+            const int pos = qRound(20 * frame.devicePixelRatio());
+            return frame.toImage().pixelColor(pos, pos);
+        };
+        const QColor original = sample();
+        QSignalSpy changes(&theme, &Theme::changed);
+        toggle->click();
+        QCOMPARE(changes.count(), 1);
+        QVERIFY(overlay->isVisible());
+        QCOMPARE(sample(), original);
+        fade->setCurrentTime(fade->duration() / 2);
+        const QColor halfway = sample();
+        QVERIFY(halfway.red() > 0 && halfway.red() < 255);
+
+        toggle->click();
+        QCOMPARE(changes.count(), 2);
+        QCOMPARE(theme.mode(), initialMode);
+        QCOMPARE(sample(), halfway);
+        QTRY_VERIFY(!overlay->isVisible());
+        QCOMPARE(sample(), original);
+        QCOMPARE(QSettings().value(QStringLiteral("ui/theme")).toString(),
+                 initialMode == Theme::Mode::Dark ? QStringLiteral("dark") : QStringLiteral("light"));
+    }
+
+    void themeTransitionFinishesOnResizeOrReducedMotion()
+    {
+        auto &theme = Theme::instance();
+        const auto initialMode = theme.mode();
+        theme.setReducedMotion(false);
+        MainWindow window;
+        auto *toggle = window.findChild<QPushButton *>(QStringLiteral("ThemeButton"));
+        auto *overlay = window.findChild<QWidget *>(QStringLiteral("ThemeTransition"));
+        QVERIFY(toggle && overlay);
+        window.show();
+        toggle->click();
+        QVERIFY(overlay->isVisible());
+        window.resize(window.width() + 10, window.height());
+        QVERIFY(!overlay->isVisible());
+
+        toggle->click();
+        QVERIFY(overlay->isVisible());
+        theme.setReducedMotion(true);
+        QVERIFY(!overlay->isVisible());
+        toggle->click();
+        QVERIFY(!overlay->isVisible());
+        theme.setMode(initialMode);
+        theme.setReducedMotion(false);
+    }
+
+    void homeJournalShowsAllLoadedEntries()
+    {
+        AppConfig config;
+        MainWindow window;
+        MainController controller(&config, &window);
+        auto *source = controller.findChild<LogTableModel *>();
+        auto *home = window.findChild<QTableView *>(QStringLiteral("RecentTable"));
+        auto *journal = window.findChild<QTableView *>(QStringLiteral("JournalTable"));
+        auto *empty = window.findChild<QLabel *>(QStringLiteral("recentEmptyLabel"));
+        QVERIFY(source && home && journal && empty);
+        QVERIFY(home->isHidden());
+        QVERIFY(!empty->isHidden());
+
+        QList<LogEntry> entries;
+        for (int i = 1; i <= 12; ++i) {
+            LogEntry entry;
+            entry.id = QString::number(i);
+            entry.productName = QStringLiteral("Товар %1").arg(i);
+            entry.fromAddress = QStringLiteral("A-1-1");
+            entry.toAddress = QStringLiteral("A-2-2");
+            entry.quantity = i;
+            entry.timestamp = QDateTime::fromSecsSinceEpoch(1700000000 + i);
+            entries.append(entry);
+        }
+        source->setEntries(entries);
+        QVERIFY(!home->isHidden());
+        QVERIFY(empty->isHidden());
+        QCOMPARE(home->model()->rowCount(), 12);
+        QCOMPARE(home->model()->columnCount(), 6);
+        for (int row = 0; row < entries.size(); ++row) {
+            for (int column = 0; column < 6; ++column) {
+                QCOMPARE(home->model()->index(row, column).data(),
+                         journal->model()->index(row, column).data());
+            }
+        }
+        home->sortByColumn(5, Qt::AscendingOrder);
+        QCOMPARE(home->model()->index(0, 5).data().toInt(), 1);
+        QCOMPARE(journal->model()->index(0, 5).data().toInt(), 12);
+        entries.last().quantity = 0;
+        source->setEntries(entries);
+        QCOMPARE(home->model()->index(0, 5).data().toInt(), 0);
+        QCOMPARE(journal->model()->index(0, 5).data().toInt(), 0);
+        source->setEntries({});
+        QVERIFY(home->isHidden());
+        QVERIFY(!empty->isHidden());
+    }
+
     void mapLabelsAlignAcrossUnevenBanks()
     {
         WarehouseMap map;
@@ -302,6 +434,73 @@ private slots:
         QCOMPARE(labelInk(), overview);
     }
 
+    void statusMessagesDoNotReserveWindowSpace()
+    {
+        MainWindow window;
+        window.show();
+        QApplication::processEvents();
+        QVERIFY(!window.findChild<QStatusBar *>());
+        auto *message = window.findChild<QLabel *>(QStringLiteral("StatusMessage"));
+        QVERIFY(message);
+        QVERIFY(!message->isVisible());
+        const QRect content = window.centralWidget()->geometry();
+        QCOMPARE(content.bottom(), window.contentsRect().bottom());
+
+        window.showStatusMessage(QStringLiteral("Подтверждаю задание…"), 0);
+        QVERIFY(message->isVisible());
+        QCOMPARE(window.centralWidget()->geometry(), content);
+        window.showStatusMessage(QStringLiteral("Задание подтверждено"), 100);
+        QCOMPARE(message->text(), QStringLiteral("Задание подтверждено"));
+        QVERIFY(window.rect().contains(message->geometry()));
+        QTRY_VERIFY(!message->isVisible());
+        QCOMPARE(window.centralWidget()->geometry(), content);
+    }
+
+    void replacingNotificationReversesFadeAndRestartsLifetime()
+    {
+        MainWindow window;
+        window.show();
+        auto *message = window.findChild<QLabel *>(QStringLiteral("StatusMessage"));
+        QVERIFY(message);
+        auto *fade = message->findChild<QPropertyAnimation *>();
+        auto *opacity = qobject_cast<QGraphicsOpacityEffect *>(message->graphicsEffect());
+        QVERIFY(fade && opacity);
+        Theme::instance().setReducedMotion(false);
+        QSignalSpy finished(fade, &QPropertyAnimation::finished);
+
+        window.showStatusMessage(QStringLiteral("Первая операция"), 0);
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(opacity->opacity(), 1.0);
+        window.showStatusMessage({}, 0);
+        fade->setCurrentTime(fade->duration() / 2);
+        const qreal midway = opacity->opacity();
+        QVERIFY(midway > 0.0 && midway < 1.0);
+        window.showStatusMessage(QStringLiteral("Новая операция"), 0);
+        QCOMPARE(fade->startValue().toReal(), midway);
+        QCOMPARE(message->text(), QStringLiteral("Новая операция"));
+        QTRY_COMPARE(finished.count(), 2);
+        QVERIFY(message->isVisible());
+        QCOMPARE(opacity->opacity(), 1.0);
+
+        auto *timeout = message->findChild<QTimer *>();
+        QVERIFY(timeout);
+        window.showStatusMessage(QStringLiteral("Скрыть позже"), 60000);
+        QVERIFY(timeout->isActive());
+        window.showStatusMessage(QStringLiteral("Оставить до замены"), 0);
+        QVERIFY(!timeout->isActive());
+        QCOMPARE(fade->state(), QAbstractAnimation::Stopped);
+        window.showStatusMessage({});
+        Theme::instance().setReducedMotion(true);
+        QVERIFY(!message->isVisible());
+        QCOMPARE(fade->state(), QAbstractAnimation::Stopped);
+        window.showStatusMessage(QStringLiteral("Сразу видно"), 0);
+        QVERIFY(message->isVisible());
+        QCOMPARE(opacity->opacity(), 1.0);
+        window.showStatusMessage({});
+        QVERIFY(!message->isVisible());
+        Theme::instance().setReducedMotion(false);
+    }
+
     void pagesFitAfterWindowResize()
     {
         AppConfig config;
@@ -320,6 +519,164 @@ private slots:
                 QCOMPARE(page->horizontalScrollBar()->maximum(), 0);
             }
         }
+    }
+
+    void headerClicksSortQuantitiesAndKeepTheSelectedSku()
+    {
+        ProductTableModel model;
+        ProductsPage page;
+        page.setProductsModel(&model);
+        Product small, large;
+        small.sku = "S2";
+        small.unit = "шт.";
+        small.total = 2;
+        large.sku = "S10";
+        large.unit = "шт.";
+        large.total = 10;
+        model.setProducts({large, small});
+        page.resize(1024, 600);
+        page.show();
+        QApplication::processEvents();
+        QVERIFY(page.selectProductBySku(large.sku));
+        auto *table = page.findChild<QTableView *>("ProductsTable");
+        QVERIFY(table && table->isSortingEnabled());
+        auto *header = table->horizontalHeader();
+        const int col = 3;
+        const QPoint pos(header->sectionViewportPosition(col) + header->sectionSize(col) / 2,
+                         header->height() / 2);
+        QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, pos);
+        QCOMPARE(header->sortIndicatorSection(), col);
+        const auto firstOrder = header->sortIndicatorOrder();
+        auto firstSku = [&] { return table->model()->index(0, 0).data(ModelRoles::IdRole).toString(); };
+        QCOMPARE(firstSku(), firstOrder == Qt::AscendingOrder ? small.sku : large.sku);
+        QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, pos);
+        QVERIFY(header->sortIndicatorOrder() != firstOrder);
+        QCOMPARE(firstSku(), firstOrder == Qt::AscendingOrder ? large.sku : small.sku);
+        QCOMPARE(page.selectedProductSku(), large.sku);
+
+        model.setStockTotals({{small.sku, 99}, {large.sku, 1}});
+        QCOMPARE(firstSku(), firstOrder == Qt::AscendingOrder ? small.sku : large.sku);
+        QCOMPARE(page.selectedProductSku(), large.sku);
+    }
+
+    void sortedTaskActionsUseVisibleTask()
+    {
+        TaskTableModel model;
+        TasksPage page;
+        page.setTasksModel(&model);
+        Task recent, older;
+        recent.id = "10";
+        recent.createdAt = QDateTime::fromString("2026-02-01T10:00:00Z", Qt::ISODate);
+        older.id = "2";
+        older.createdAt = recent.createdAt.addDays(-1);
+        model.setTasks({recent, older});
+        auto *table = page.findChild<QTableView *>("TasksTable");
+        auto *confirm = page.findChild<QPushButton *>("confirmButton");
+        QVERIFY(table && confirm);
+        table->sortByColumn(7, Qt::AscendingOrder);
+        QCOMPARE(table->model()->index(0, 0).data(ModelRoles::IdRole).toString(), older.id);
+        QVERIFY(page.selectTaskById(older.id));
+        QSignalSpy requested(&page, &TasksPage::confirmRequested);
+        confirm->click();
+        QCOMPARE(requested.count(), 1);
+        QCOMPARE(requested.takeFirst().first().toString(), older.id);
+    }
+
+    void sidebarAdaptsAndRemembersWidePreference()
+    {
+        const QString key = QStringLiteral("ui/sidebarExpanded");
+        QSettings settings;
+        settings.remove(key);
+        Theme::instance().setReducedMotion(true);
+        MainWindow window;
+        window.resize(1280, 700);
+        window.show();
+        auto *bar = window.findChild<QFrame *>("Sidebar");
+        auto *toggle = window.findChild<QPushButton *>("SidebarToggle");
+        QVERIFY(bar && toggle);
+        QCOMPARE(bar->width(), 244);
+
+        window.resize(1119, 700);
+        QCOMPARE(bar->width(), 72);
+        QVERIFY(toggle->isHidden() && toggle->shortcut().isEmpty());
+        QVERIFY(!settings.contains(key));
+        window.resize(1159, 700);
+        QCOMPARE(bar->width(), 72);
+        window.resize(1160, 700);
+        QCOMPARE(bar->width(), 244);
+        QVERIFY(toggle->isVisible());
+        QCOMPARE(toggle->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_B));
+        window.resize(1120, 700);
+        QCOMPARE(bar->width(), 244);
+
+        toggle->click();
+        QCOMPARE(bar->width(), 72);
+        QCOMPARE(settings.value(key).toBool(), false);
+        window.resize(1000, 700);
+        window.resize(1280, 700);
+        QCOMPARE(bar->width(), 72);
+        QVERIFY(toggle->isVisible());
+
+        MainWindow reopened;
+        reopened.resize(1280, 700);
+        reopened.show();
+        auto *restored = reopened.findChild<QFrame *>("Sidebar");
+        auto *restoreToggle = reopened.findChild<QPushButton *>("SidebarToggle");
+        QVERIFY(restored && restoreToggle);
+        QCOMPARE(restored->width(), 72);
+        restoreToggle->click();
+        QCOMPARE(settings.value(key).toBool(), true);
+        QCOMPARE(restored->width(), 244);
+        settings.remove(key);
+        Theme::instance().setReducedMotion(false);
+    }
+
+    void sidebarReversesFromCurrentWidthAndFinishesWithReducedMotion()
+    {
+        QSettings().remove(QStringLiteral("ui/sidebarExpanded"));
+        Theme::instance().setReducedMotion(false);
+        MainWindow window;
+        auto *page = new QWidget;
+        window.addPage(QStringLiteral("Журнал"), page);
+        window.resize(1000, 600);
+        window.show();
+        auto *bar = window.findChild<QFrame *>("Sidebar");
+        auto *toggle = window.findChild<QPushButton *>("SidebarToggle");
+        auto *navigation = window.findChild<QListWidget *>("Navigation");
+        auto *search = window.findChild<QLineEdit *>("GlobalSearch");
+        auto *animation = window.findChild<QVariantAnimation *>("SidebarWidthAnimation");
+        QVERIFY(bar && toggle && navigation && search && animation);
+        QCOMPARE(bar->width(), 72);
+        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
+        search->setFocus();
+        search->setText(QStringLiteral("кабель"));
+
+        window.resize(1280, 600);
+        QCOMPARE(animation->state(), QAbstractAnimation::Running);
+        animation->setCurrentTime(animation->duration() / 2);
+        const int inFlight = bar->width();
+        QVERIFY(inFlight > 72 && inFlight < 244);
+        QCOMPARE(navigation->item(0)->text(), QString());
+        QCOMPARE(navigation->item(0)->data(Qt::AccessibleTextRole).toString(), QStringLiteral("Журнал"));
+        toggle->click();
+        QCOMPARE(animation->startValue().toInt(), inFlight);
+        QCOMPARE(animation->endValue().toInt(), 72);
+        QCOMPARE(bar->width(), inFlight);
+        QSignalSpy finished(animation, &QVariantAnimation::finished);
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(bar->width(), 72);
+
+        toggle->click();
+        QCOMPARE(animation->state(), QAbstractAnimation::Running);
+        Theme::instance().setReducedMotion(true);
+        QCOMPARE(bar->width(), 244);
+        QCOMPARE(navigation->item(0)->text(), QStringLiteral("Журнал"));
+        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
+        QCOMPARE(window.focusWidget(), static_cast<QWidget *>(search));
+        QCOMPARE(search->text(), QStringLiteral("кабель"));
+        QCOMPARE(navigation->currentRow(), 0);
+        Theme::instance().setReducedMotion(false);
+        QSettings().remove(QStringLiteral("ui/sidebarExpanded"));
     }
 
     void pickRequiresEnteredBarcode()
@@ -852,6 +1209,83 @@ private slots:
             QTRY_COMPARE(server.requests.value(path), 2);
         for (const auto &path : {"/state", "/products", "/tasks", "/log"})
             QCOMPARE(server.requests.value(path), refreshed.contains(path) ? 2 : 1);
+    }
+
+    void reducedMotionSettingIsSavedOnlyOnAccept()
+    {
+        AppConfig config;
+        auto &theme = Theme::instance();
+        const bool original = theme.reducedMotion();
+        for (bool save : {false, true}) {
+            SettingsDialog dialog(&config);
+            auto *check = dialog.findChild<QCheckBox *>("reducedMotion");
+            auto *buttons = dialog.findChild<QDialogButtonBox *>();
+            QVERIFY(check && buttons);
+            QCOMPARE(check->isChecked(), original);
+            check->setChecked(!original);
+            buttons->button(save ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel)->click();
+            QCOMPARE(theme.reducedMotion(), save ? !original : original);
+        }
+        QCOMPARE(QSettings().value("ui/reducedMotion").toBool(), !original);
+        SettingsDialog reopened(&config);
+        QCOMPARE(reopened.findChild<QCheckBox *>("reducedMotion")->isChecked(), !original);
+        theme.setReducedMotion(original);
+    }
+
+    void motionKeepsWarehouseContext()
+    {
+        WarehouseServer server;
+        server.productCount = 40;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.resize(1280, 800);
+        window.show();
+        controller.start();
+
+        auto *productsPage = window.findChild<ProductsPage *>();
+        auto *products = window.findChild<QTableView *>("ProductsTable");
+        auto *address = window.findChild<QLineEdit *>("addressSearch");
+        auto *selectedCell = window.findChild<QLabel *>("CellCode");
+        auto *search = window.findChild<QLineEdit *>("GlobalSearch");
+        auto *theme = window.findChild<QPushButton *>("ThemeButton");
+        auto *refresh = window.findChild<QPushButton *>("refreshPageButton");
+        auto *pages = window.findChild<QStackedWidget *>("Content");
+        QVERIFY(productsPage && products && address && selectedCell && search && theme && refresh && pages);
+        QTRY_COMPARE(products->model()->rowCount(), 40);
+        QTRY_COMPARE(server.requests.size(), 5);
+        const auto initialRequests = server.requests;
+        window.setCurrentPage(1);
+        products->sortByColumn(1, Qt::DescendingOrder);
+        QVERIFY(productsPage->selectProductBySku("SKU-12"));
+        window.setCurrentPage(2);
+        address->setText("A-1-1");
+        QTest::keyClick(address, Qt::Key_Return);
+        QTRY_COMPARE(selectedCell->text(), QStringLiteral("A-1-1"));
+
+        search->setFocus();
+        QTest::keyClicks(search, "SKU");
+        window.resize(760, 480);
+        theme->click();
+        window.resize(1280, 800);
+        theme->click();
+        QTest::keyClicks(search, "-12");
+        auto *overlay = window.findChild<QWidget *>("ThemeTransition");
+        QVERIFY(overlay);
+        QTRY_VERIFY(!overlay->isVisible());
+        QCOMPARE(window.focusWidget(), static_cast<QWidget *>(search));
+        QCOMPARE(search->text(), QStringLiteral("SKU-12"));
+        QCOMPARE(pages->currentIndex(), 2);
+        QCOMPARE(selectedCell->text(), QStringLiteral("A-1-1"));
+        QVERIFY(refresh->isVisible() && refresh->isEnabled());
+        window.setCurrentPage(1);
+        QCOMPARE(productsPage->selectedProductSku(), QStringLiteral("SKU-12"));
+        QCOMPARE(products->horizontalHeader()->sortIndicatorSection(), 1);
+        QCOMPARE(products->horizontalHeader()->sortIndicatorOrder(), Qt::DescendingOrder);
+        for (const auto &path : {"/state", "/products", "/tasks", "/log"})
+            QCOMPARE(server.requests.value(path), initialRequests.value(path));
     }
 
     void refreshIsOnDemandAndUpdatesAfterConfirmation()

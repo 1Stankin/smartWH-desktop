@@ -33,26 +33,25 @@ TasksPage::TasksPage(QWidget *parent)
         emit filterChanged(statusFilterKey());
     });
     connect(m_confirm, &QPushButton::clicked, this, [this] {
-        const Task task = selectedTask();
-        if (!task.id.isEmpty())
-            emit confirmRequested(task.id);
+        const QString id = selectedTaskId();
+        if (!id.isEmpty())
+            emit confirmRequested(id);
     });
     connect(m_delete, &QPushButton::clicked, this, [this] {
-        const Task task = selectedTask();
-        if (!task.id.isEmpty())
-            emit deleteRequested(task.id);
+        const QString id = selectedTaskId();
+        if (!id.isEmpty())
+            emit deleteRequested(id);
     });
     connect(m_cancel, &QPushButton::clicked, this, [this] {
-        const Task task = selectedTask();
-        if (!task.id.isEmpty())
-            emit cancelRequested(task.id);
+        const QString id = selectedTaskId();
+        if (!id.isEmpty())
+            emit cancelRequested(id);
     });
 }
 
 void TasksPage::setTasksModel(TaskTableModel *model)
 {
-    m_model = model;
-    m_tasks->setModel(model);
+    setSortableTableModel(m_tasks, model);
     if (model) {
         if (model->columnCount() > 2)
             m_tasks->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
@@ -74,20 +73,20 @@ QString TasksPage::statusFilterKey() const
 
 QString TasksPage::selectedTaskId() const
 {
-    const Task task = selectedTask();
-    return task.id;
+    return m_tasks->currentIndex().data(ModelRoles::IdRole).toString();
 }
 
 bool TasksPage::selectTaskById(const QString &taskId)
 {
-    if (!m_model || taskId.isEmpty())
+    const auto *model = m_tasks->model();
+    if (!model || taskId.isEmpty())
         return false;
-    const int row = m_model->rowForId(taskId);
-    if (row < 0)
+    const auto matches = model->match(model->index(0, 0), ModelRoles::IdRole, taskId, 1, Qt::MatchExactly);
+    if (matches.isEmpty())
         return false;
-    const QModelIndex index = m_model->index(row, 0);
+    const QModelIndex index = matches.first();
     m_tasks->setCurrentIndex(index);
-    m_tasks->selectRow(row);
+    m_tasks->selectRow(index.row());
     updateActions();
     return true;
 }
@@ -97,19 +96,12 @@ void TasksPage::refreshActions()
     updateActions();
 }
 
-Task TasksPage::selectedTask() const
-{
-    if (!m_model)
-        return {};
-    const QModelIndex index = m_tasks->currentIndex();
-    return index.isValid() ? m_model->taskAt(index.row()) : Task();
-}
-
 void TasksPage::updateActions()
 {
-    const Task task = selectedTask();
-    const bool isNew = !task.id.isEmpty() && task.status == TaskStatus::New;
+    const QModelIndex current = m_tasks->currentIndex();
+    const bool hasTask = !selectedTaskId().isEmpty();
+    const bool isNew = hasTask && current.data(ModelRoles::StatusRole).toInt() == int(TaskStatus::New);
     m_confirm->setEnabled(isNew);
     m_cancel->setEnabled(isNew);
-    m_delete->setEnabled(!task.id.isEmpty());
+    m_delete->setEnabled(hasTask);
 }

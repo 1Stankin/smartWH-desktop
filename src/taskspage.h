@@ -31,12 +31,10 @@ signals:
     void cancelRequested(const QString &taskId);
 
 private:
-    Task selectedTask() const;
     void updateActions();
 
     QComboBox *m_filter = nullptr;
     QTableView *m_tasks = nullptr;
-    TaskTableModel *m_model = nullptr;
     QLabel *m_count = nullptr;
     QPushButton *m_confirm = nullptr;
     QPushButton *m_delete = nullptr;

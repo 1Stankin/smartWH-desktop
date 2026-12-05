@@ -106,6 +106,12 @@
     </widget>
    </item>
    <item>
+    <widget class="QCheckBox" name="reducedMotion">
+     <property name="text"><string>Уменьшить анимацию</string></property>
+     <property name="toolTip"><string>Мгновенно переключать тему, боковое меню и уведомления</string></property>
+    </widget>
+   </item>
+   <item>
     <widget class="QDialogButtonBox" name="buttons">
      <property name="standardButtons">
       <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>

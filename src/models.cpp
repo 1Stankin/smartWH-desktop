@@ -2,7 +2,11 @@
 #include "domain.h"
 #include "theme.h"
 
+#include <QCollator>
 #include <QDateTime>
+#include <QHeaderView>
+#include <QSortFilterProxyModel>
+#include <QTableView>
 
 namespace {
 
@@ -20,6 +24,43 @@ QString dateText(const QDateTime &value, bool withSeconds = false)
                                            : QStringLiteral("dd.MM.yyyy HH:mm"));
 }
 
+class WarehouseTableSort : public QSortFilterProxyModel
+{
+public:
+    explicit WarehouseTableSort(QObject *parent)
+        : QSortFilterProxyModel(parent), m_collator(QLocale(QLocale::Russian))
+    {
+        m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+        m_collator.setNumericMode(true);
+        setSortRole(ModelRoles::SortRole);
+    }
+
+protected:
+    bool lessThan(const QModelIndex &left, const QModelIndex &right) const override
+    {
+        const QVariant value = left.data(sortRole());
+        if (value.userType() == QMetaType::QString)
+            return m_collator.compare(value.toString(), right.data(sortRole()).toString()) < 0;
+        return QSortFilterProxyModel::lessThan(left, right);
+    }
+
+private:
+    QCollator m_collator;
+};
+
+}
+
+void setSortableTableModel(QTableView *view, QAbstractItemModel *model,
+                           int initialColumn, Qt::SortOrder initialOrder)
+{
+    auto *proxy = qobject_cast<QSortFilterProxyModel *>(view->model());
+    if (!proxy) {
+        proxy = new WarehouseTableSort(view);
+        view->setModel(proxy);
+        view->horizontalHeader()->setSortIndicator(initialColumn, initialOrder);
+        view->setSortingEnabled(true);
+    }
+    proxy->setSourceModel(model);
 }
 
 ProductTableModel::ProductTableModel(QObject *parent)
@@ -47,7 +88,7 @@ void ProductTableModel::setStockTotals(const QHash<QString, int> &totals)
 
     if (changed)
         emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1),
-                         {Qt::DisplayRole, Qt::ToolTipRole});
+                         {Qt::DisplayRole, Qt::ToolTipRole, ModelRoles::SortRole});
 }
 
 Product ProductTableModel::productAt(int row) const
@@ -81,6 +122,12 @@ QVariant ProductTableModel::data(const QModelIndex &index, int role) const
     if (!index.isValid() || index.row() >= m_products.size())
         return {};
     const Product &product = m_products.at(index.row());
+
+    if (role == ModelRoles::SortRole) {
+        if (index.column() == 3)
+            return product.total;
+        role = Qt::DisplayRole;
+    }
 
     if (role == ModelRoles::IdRole)
         return product.sku;
@@ -194,6 +241,8 @@ QVariant StockTableModel::data(const QModelIndex &index, int role) const
     if (!index.isValid() || index.row() >= m_records.size())
         return {};
     const StockRecord &record = m_records.at(index.row());
+    if (role == ModelRoles::SortRole)
+        role = Qt::DisplayRole;
 
     if (role == ModelRoles::IdRole)
         return record.address;
@@ -306,6 +355,16 @@ QVariant TaskTableModel::data(const QModelIndex &index, int role) const
         return {};
     const Task &task = m_tasks.at(index.row());
 
+    if (role == ModelRoles::SortRole) {
+        if (index.column() == 0)
+            return task.id;
+        if (index.column() == 5)
+            return task.quantity;
+        if (index.column() == 7)
+            return task.createdAt;
+        role = Qt::DisplayRole;
+    }
+
     if (role == ModelRoles::IdRole)
         return task.id;
     if (role == ModelRoles::StatusRole)
@@ -400,7 +459,12 @@ void LogTableModel::setEntries(const QList<LogEntry> &entries)
     if (m_entries.size() == entries.size()) {
         bool same = true;
         for (int i = 0; i < entries.size(); ++i) {
-            if (m_entries.at(i).id != entries.at(i).id) {
+            const LogEntry &a = m_entries.at(i);
+            const LogEntry &b = entries.at(i);
+            if (a.id != b.id || a.taskId != b.taskId || a.type != b.type
+                || a.productName != b.productName || a.fromAddress != b.fromAddress
+                || a.toAddress != b.toAddress || a.quantity != b.quantity
+                || a.timestamp != b.timestamp) {
                 same = false;
                 break;
             }
@@ -435,6 +499,12 @@ QVariant LogTableModel::data(const QModelIndex &index, int role) const
     if (!index.isValid() || index.row() >= m_entries.size())
         return {};
     const LogEntry &entry = m_entries.at(index.row());
+
+    if (role == ModelRoles::SortRole) {
+        if (index.column() == 0)
+            return entry.timestamp;
+        role = Qt::DisplayRole;
+    }
 
     if (role == ModelRoles::IdRole)
         return entry.id;

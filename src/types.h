@@ -12,7 +12,8 @@ enum Role {
     IdRole = Qt::UserRole + 1,
     StatusRole,
     AddressRole,
-    TotalRole
+    TotalRole,
+    SortRole
 };
 }
 

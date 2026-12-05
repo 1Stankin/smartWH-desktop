@@ -6,6 +6,11 @@
 #include <QHash>
 #include <QObject>
 
+class QTableView;
+
+void setSortableTableModel(QTableView *view, QAbstractItemModel *model,
+                           int initialColumn = -1, Qt::SortOrder initialOrder = Qt::AscendingOrder);
+
 class ProductTableModel : public QAbstractTableModel
 {
     Q_OBJECT

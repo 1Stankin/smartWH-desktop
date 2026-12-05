@@ -392,9 +392,11 @@ QListWidget#CellProducts::item:selected {
     color: #1F1F1F;
 }
 
-QStatusBar {
+QLabel#StatusMessage {
     background-color: #F7F7F7;
-    border-top: 1px solid #E6E6E6;
+    border: 1px solid #E6E6E6;
+    border-radius: 8px;
+    padding: 8px 12px;
     color: #666666;
 }
 
@@ -498,7 +500,7 @@ QLabel[styleRole="MetricValue"] {
     font-weight: 600;
 }
 
-QTableWidget#RecentTable {
+QTableView#RecentTable {
     background-color: #FFFFFF;
     alternate-background-color: #F7F7F7;
     border: none;

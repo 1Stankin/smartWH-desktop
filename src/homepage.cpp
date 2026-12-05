@@ -1,5 +1,5 @@
 #include "homepage.h"
-#include "domain.h"
+#include "models.h"
 #include "theme.h"
 #include "ui_homepage.h"
 
@@ -10,7 +10,6 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStyle>
-#include <QTableWidgetItem>
 
 WarehouseFillChart::WarehouseFillChart(QWidget *parent)
     : QWidget(parent)
@@ -76,7 +75,7 @@ void WarehouseFillChart::paintEvent(QPaintEvent *event)
     painter.drawText(circle.adjusted(0, 34, 0, 34), Qt::AlignCenter, tr("занято"));
 }
 
-HomePage::HomePage(QWidget *parent)
+HomePage::HomePage(LogTableModel *log, QWidget *parent)
     : QWidget(parent)
     , m_ui(std::make_unique<Ui::HomePage>())
 {
@@ -89,17 +88,23 @@ HomePage::HomePage(QWidget *parent)
                              .toString(QDate::currentDate(), QStringLiteral("d MMMM, dddd"));
     m_ui->dateLabel->setText(m_ui->dateLabel->text().arg(date));
 
+    setSortableTableModel(m_ui->RecentTable, log, 0, Qt::DescendingOrder);
     auto *header = m_ui->RecentTable->horizontalHeader();
-    header->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(QHeaderView::ResizeToContents);
     header->setSectionResizeMode(2, QHeaderView::Stretch);
+    const auto updateEmptyState = [this, log] {
+        const bool empty = log->rowCount() == 0;
+        m_ui->RecentTable->setVisible(!empty);
+        m_ui->recentEmptyLabel->setVisible(empty);
+    };
+    connect(log, &QAbstractItemModel::modelReset, this, updateEmptyState);
+    updateEmptyState();
 
     connect(m_ui->viewJournalButton, &QPushButton::clicked, this, &HomePage::journalRequested);
     connect(&Theme::instance(), &Theme::changed, this, &HomePage::updateIcons);
 
     updateIcons();
     setMetrics(0, 0, 0, 0, 0, 0, 0);
-    setRecentOperations({});
 }
 
 HomePage::~HomePage() = default;
@@ -119,8 +124,11 @@ void HomePage::resizeEvent(QResizeEvent *event)
             grid->addWidget(cards[i], i / columns, i % columns);
         }
     }
-    const bool stack = width() < 700;
-    m_ui->homeContentLayout->setDirection(stack ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const bool stack = width() < 960;
+    const auto direction = stack ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (m_ui->homeContentLayout->direction() == direction)
+        return;
+    m_ui->homeContentLayout->setDirection(direction);
     m_ui->chartCard->setMaximumWidth(stack ? QWIDGETSIZE_MAX : 300);
 }
 
@@ -133,26 +141,6 @@ void HomePage::setMetrics(int products, int cells, int occupied, int newTasks,
     m_ui->operationsValue->setText(QString::number(operations));
     m_ui->fillChart->setData(units, capacity);
     m_ui->fillCaption->setText(tr("Занято %1 из %2 единиц").arg(units).arg(capacity));
-}
-
-void HomePage::setRecentOperations(const QList<LogEntry> &entries)
-{
-    m_ui->RecentTable->setRowCount(0);
-    const int count = qMin(5, entries.size());
-    for (int i = 0; i < count; ++i) {
-        const LogEntry &entry = entries.at(i);
-        m_ui->RecentTable->insertRow(i);
-        auto *timeItem = new QTableWidgetItem(
-            entry.timestamp.toLocalTime().toString(QStringLiteral("HH:mm")));
-        timeItem->setFont(Theme::monoFont());
-        auto *typeItem = new QTableWidgetItem(taskTypeLabel(entry.type));
-        auto *productItem = new QTableWidgetItem(entry.productName);
-        m_ui->RecentTable->setItem(i, 0, timeItem);
-        m_ui->RecentTable->setItem(i, 1, typeItem);
-        m_ui->RecentTable->setItem(i, 2, productItem);
-    }
-    m_ui->RecentTable->setVisible(count > 0);
-    m_ui->recentEmptyLabel->setVisible(count == 0);
 }
 
 void HomePage::setConnectionState(ConnectionStatus status)

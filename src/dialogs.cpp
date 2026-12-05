@@ -8,6 +8,7 @@
 #include "ui_settingsdialog.h"
 #include "ui_taskdialog.h"
 
+#include <QCheckBox>
 #include <QListView>
 #include <QMessageBox>
 #include <QNetworkReply>
@@ -543,6 +544,8 @@ SettingsDialog::SettingsDialog(AppConfig *config, QWidget *parent)
 {
     Ui::SettingsDialog ui;
     ui.setupUi(this);
+    m_reducedMotion = ui.reducedMotion;
+    m_reducedMotion->setChecked(Theme::instance().reducedMotion());
     m_baseUrl = ui.baseUrl;
     m_baseUrl->setText(config->baseUrl());
     m_importDataset = ui.importDatasetButton;
@@ -589,6 +592,7 @@ void SettingsDialog::accept()
         return;
     }
 
+    Theme::instance().setReducedMotion(m_reducedMotion->isChecked());
     if (baseUrl != m_config->baseUrl()) {
         m_config->setBaseUrl(baseUrl);
         m_config->save();

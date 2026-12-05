@@ -458,7 +458,7 @@
              <string notr="true">SectionTitle</string>
             </property>
             <property name="text">
-             <string>Последние операции</string>
+             <string>Журнал операций</string>
             </property>
            </widget>
           </item>
@@ -478,7 +478,7 @@
           <item>
            <widget class="QPushButton" name="viewJournalButton">
             <property name="text">
-             <string>Весь журнал</string>
+             <string>Открыть журнал</string>
             </property>
             <property name="variant" stdset="0">
              <string notr="true">link</string>
@@ -491,7 +491,7 @@
          </layout>
         </item>
         <item>
-         <widget class="QTableWidget" name="RecentTable">
+         <widget class="QTableView" name="RecentTable">
           <property name="focusPolicy">
            <enum>Qt::NoFocus</enum>
           </property>
@@ -516,21 +516,6 @@
           <attribute name="verticalHeaderDefaultSectionSize">
            <number>34</number>
           </attribute>
-          <column>
-           <property name="text">
-            <string>Время</string>
-           </property>
-          </column>
-          <column>
-           <property name="text">
-            <string>Операция</string>
-           </property>
-          </column>
-          <column>
-           <property name="text">
-            <string>Товар</string>
-           </property>
-          </column>
          </widget>
         </item>
         <item>

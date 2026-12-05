@@ -20,6 +20,16 @@ Theme::Theme(QObject *parent)
     : QObject(parent)
 {
     loadMode();
+    m_reducedMotion = QSettings().value(QStringLiteral("ui/reducedMotion"), false).toBool();
+}
+
+void Theme::setReducedMotion(bool reduced)
+{
+    if (m_reducedMotion == reduced)
+        return;
+    m_reducedMotion = reduced;
+    QSettings().setValue(QStringLiteral("ui/reducedMotion"), reduced);
+    emit motionPreferenceChanged(reduced);
 }
 
 void Theme::setMode(Mode mode)
