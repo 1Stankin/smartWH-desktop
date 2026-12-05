@@ -56,6 +56,7 @@ void WarehouseService::searchProducts(const QString &query)
     const quint64 requestId = ++m_productsRequest;
     QUrlQuery urlQuery;
     urlQuery.addQueryItem(QStringLiteral("q"), query.trimmed());
+    urlQuery.addQueryItem(QStringLiteral("limit"), QStringLiteral("500"));
 
     QNetworkReply *reply = m_api->get(QStringLiteral("products"), urlQuery);
     connect(reply, &QNetworkReply::finished, this, [this, reply, requestId] {
@@ -186,7 +187,8 @@ void TaskService::confirmTask(const QString &taskId, const QString &scannedCode,
 
         const bool success = object.value(QStringLiteral("ok")).toBool(false);
         if (!success) {
-            const QString reason = object.value(QStringLiteral("reason")).toString();
+            const QString reason = object.value(QStringLiteral("code")).toString(
+                object.value(QStringLiteral("reason")).toString());
             emit taskConfirmed(taskId, 0, reason == QStringLiteral("already_done"),
                                object.value(QStringLiteral("message")).toString());
             return;
@@ -194,6 +196,30 @@ void TaskService::confirmTask(const QString &taskId, const QString &scannedCode,
 
         emit taskConfirmed(taskId, object.value(QStringLiteral("moved")).toInt(actualQuantity),
                            false, {});
+    });
+}
+
+void TaskService::cancelTask(const QString &taskId)
+{
+    QNetworkReply *reply = m_api->post(
+        QStringLiteral("tasks/%1/cancel").arg(encodedId(taskId)), QJsonObject());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, taskId] {
+        reply->deleteLater();
+        if (!ApiClient::isSuccess(reply)) {
+            emit operationFailed(tr("Не удалось отменить задание"),
+                                 ApiClient::errorMessage(reply));
+            return;
+        }
+
+        bool ok = false;
+        QString error;
+        const QJsonObject object = JsonCodec::objectFromPayload(reply->readAll(), &ok, &error);
+        if (!ok) {
+            emit operationFailed(tr("Не удалось отменить задание"), error);
+            return;
+        }
+        emit taskCancelled(taskId, object.value(QStringLiteral("already")).toBool(false),
+                           object.value(QStringLiteral("message")).toString());
     });
 }
 

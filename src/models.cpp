@@ -69,10 +69,13 @@ QVariant ProductTableModel::data(const QModelIndex &index, int role) const
     if (role == ModelRoles::IdRole)
         return product.sku;
     if (role == Qt::ToolTipRole) {
-        return QStringLiteral("%1\n%2\nШтрихкод: %3\nВсего: %4")
-            .arg(product.sku, product.name, product.barcode)
-            .arg(product.total);
+        return QStringLiteral("%1\n%2\n%3\nШтрихкод: %4\nВсего: %5 %6")
+            .arg(product.sku, product.name, product.category, product.barcode)
+            .arg(product.total)
+            .arg(product.unit);
     }
+    if (role == Qt::FontRole && (index.column() == 0 || index.column() == 3))
+        return Theme::monoFont();
     if (role == Qt::TextAlignmentRole && index.column() == 3)
         return int(Qt::AlignCenter);
     if (role != Qt::DisplayRole)
@@ -84,9 +87,11 @@ QVariant ProductTableModel::data(const QModelIndex &index, int role) const
     case 1:
         return dash(product.name);
     case 2:
-        return dash(product.barcode);
+        return dash(product.category);
     case 3:
-        return product.total;
+        return product.unit.isEmpty()
+            ? QString::number(product.total)
+            : QStringLiteral("%1 %2").arg(product.total).arg(product.unit);
     default:
         return {};
     }
@@ -104,9 +109,9 @@ QVariant ProductTableModel::headerData(int section, Qt::Orientation orientation,
     case 1:
         return tr("Наименование");
     case 2:
-        return tr("Штрихкод");
+        return tr("Категория");
     case 3:
-        return tr("Всего");
+        return tr("Остаток");
     default:
         return {};
     }
@@ -176,6 +181,8 @@ QVariant StockTableModel::data(const QModelIndex &index, int role) const
 
     if (role == ModelRoles::IdRole)
         return record.address;
+    if (role == Qt::FontRole && (index.column() == 0 || index.column() == 2))
+        return Theme::monoFont();
     if (role == Qt::TextAlignmentRole && index.column() == 2)
         return int(Qt::AlignCenter);
     if (role == Qt::ToolTipRole) {
@@ -288,9 +295,18 @@ QVariant TaskTableModel::data(const QModelIndex &index, int role) const
     if (role == ModelRoles::StatusRole)
         return int(task.status);
     if (role == Qt::ForegroundRole && index.column() == 6) {
-        return task.status == TaskStatus::Done
-            ? Theme::instance().color(Theme::Role::Success)
-            : Theme::instance().color(Theme::Role::Warning);
+        switch (task.status) {
+        case TaskStatus::Done:
+            return Theme::instance().color(Theme::Role::Success);
+        case TaskStatus::Cancelled:
+            return Theme::instance().color(Theme::Role::Gray);
+        case TaskStatus::New:
+            return Theme::instance().color(Theme::Role::Warning);
+        }
+    }
+    if (role == Qt::FontRole && (index.column() == 0 || index.column() == 3
+                                 || index.column() == 4 || index.column() == 5)) {
+        return Theme::monoFont();
     }
     if (role == Qt::TextAlignmentRole && index.column() == 5)
         return int(Qt::AlignCenter);
@@ -299,6 +315,8 @@ QVariant TaskTableModel::data(const QModelIndex &index, int role) const
                            .arg(task.productName, task.barcode, task.sku);
         if (task.doneAt.isValid())
             text += QStringLiteral("\nВыполнено: %1").arg(dateText(task.doneAt));
+        if (task.cancelledAt.isValid())
+            text += QStringLiteral("\nОтменено: %1").arg(dateText(task.cancelledAt));
         return text;
     }
     if (role != Qt::DisplayRole)
@@ -316,7 +334,9 @@ QVariant TaskTableModel::data(const QModelIndex &index, int role) const
     case 4:
         return dash(task.toAddress);
     case 5:
-        return task.quantity;
+        return task.unit.isEmpty()
+            ? QString::number(task.quantity)
+            : QStringLiteral("%1 %2").arg(task.quantity).arg(task.unit);
     case 6:
         return taskStatusLabel(task.status);
     case 7:
@@ -402,6 +422,10 @@ QVariant LogTableModel::data(const QModelIndex &index, int role) const
 
     if (role == ModelRoles::IdRole)
         return entry.id;
+    if (role == Qt::FontRole && (index.column() == 0 || index.column() == 3
+                                 || index.column() == 4 || index.column() == 5)) {
+        return Theme::monoFont();
+    }
     if (role == Qt::TextAlignmentRole && index.column() == 5)
         return int(Qt::AlignCenter);
     if (role == Qt::ToolTipRole)

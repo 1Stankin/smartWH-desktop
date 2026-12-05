@@ -217,6 +217,8 @@ Product productFromJson(const QJsonObject &object)
     product.sku = stringValue(object, {"sku"});
     product.name = stringValue(object, {"name"});
     product.barcode = stringValue(object, {"barcode"});
+    product.unit = stringValue(object, {"unit"});
+    product.category = stringValue(object, {"category"});
     product.total = intValue(object, {"total", "qty"}, 0);
     return product;
 }
@@ -227,6 +229,9 @@ CellStock cellStockFromJson(const QJsonObject &object)
     row.sku = stringValue(object, {"sku"});
     row.name = stringValue(object, {"name", "product_name"});
     row.barcode = stringValue(object, {"barcode"});
+    row.unit = stringValue(object, {"unit"});
+    row.category = stringValue(object, {"category"});
+    row.lot = stringValue(object, {"lot"});
     row.quantity = intValue(object, {"qty", "quantity"}, 0);
     return row;
 }
@@ -236,9 +241,13 @@ WarehouseCell cellFromJson(const QJsonObject &object)
     WarehouseCell cell;
     cell.address = stringValue(object, {"address"});
     cell.zone = stringValue(object, {"zone"});
+    cell.kind = stringValue(object, {"kind"});
+    cell.aisle = intValue(object, {"aisle"}, 0);
     cell.row = intValue(object, {"row"}, 0);
     cell.column = intValue(object, {"col", "column"}, 0);
+    cell.capacity = intValue(object, {"capacity"}, 0);
     cell.total = intValue(object, {"total"}, 0);
+    cell.fillPercent = intValue(object, {"fill_percent", "fillPercent"}, 0);
 
     const QJsonValue rowsValue = object.value(QStringLiteral("rows"));
     if (rowsValue.isArray()) {
@@ -265,9 +274,12 @@ Task taskFromJson(const QJsonObject &object)
     task.sku = stringValue(object, {"sku"});
     task.productName = stringValue(object, {"product_name"});
     task.barcode = stringValue(object, {"barcode"});
+    task.unit = stringValue(object, {"unit"});
     task.createdAt = dateTimeValue(object, {"created_at", "createdAt"});
     task.doneAt = dateTimeValue(object, {"done_at", "doneAt"});
+    task.cancelledAt = dateTimeValue(object, {"cancelled_at", "cancelledAt"});
     task.scannedCode = stringValue(object, {"scanned_code"});
+    task.scannedAddress = stringValue(object, {"scanned_address"});
     return task;
 }
 

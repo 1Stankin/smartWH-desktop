@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
 #include <QIcon>
 #include <QObject>
 
@@ -22,9 +23,12 @@ public:
         AccentHover,
         AccentSoft,
         AccentText,
+        BrandYellow,
         Success,
         Warning,
         Danger,
+        Info,
+        Gray,
         MapEmpty,
         MapFilled,
         MapBorder,
@@ -42,6 +46,9 @@ public:
 
     QColor color(Role role) const;
     QIcon toggleIcon() const;
+
+    static void installFonts();
+    static QFont monoFont();
 
     static QIcon lineIcon(int kind, const QColor &color);
 

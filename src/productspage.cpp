@@ -196,25 +196,41 @@ void ProductsPage::setProductCount(int count)
 }
 
 void ProductsPage::setProductInfo(const QString &name, const QString &sku,
-                                  const QString &barcode)
+                                  const QString &barcode, const QString &unit,
+                                  const QString &category)
 {
     m_hasProduct = !sku.isEmpty();
     if (!m_hasProduct) {
         m_stockSubtitle->setText(tr("Выберите товар"));
+        m_stockSubtitle->setToolTip({});
         m_stockSummary->setText(tr("Всего: —   Адресов: —"));
         updateActions();
         return;
     }
     QString text = QStringLiteral("%1 · %2").arg(sku, name);
-    if (!barcode.isEmpty())
-        text += QStringLiteral(" · %1").arg(barcode);
+    if (!category.isEmpty())
+        text += QStringLiteral(" · %1").arg(category);
+    if (!unit.isEmpty())
+        text += QStringLiteral(" · %1").arg(unit);
     m_stockSubtitle->setText(text);
+
+    QStringList tooltip;
+    if (!barcode.isEmpty())
+        tooltip.append(tr("Штрихкод: %1").arg(barcode));
+    if (!category.isEmpty())
+        tooltip.append(tr("Категория: %1").arg(category));
+    if (!unit.isEmpty())
+        tooltip.append(tr("Единица: %1").arg(unit));
+    m_stockSubtitle->setToolTip(tooltip.join(QLatin1Char('\n')));
     updateActions();
 }
 
-void ProductsPage::setStockSummary(int total, int addresses)
+void ProductsPage::setStockSummary(int total, int addresses, const QString &unit)
 {
-    m_stockSummary->setText(tr("Всего: %1   Адресов: %2").arg(total).arg(addresses));
+    const QString amount = unit.isEmpty()
+        ? QString::number(total)
+        : QStringLiteral("%1 %2").arg(total).arg(unit);
+    m_stockSummary->setText(tr("Всего: %1   Адресов: %2").arg(amount).arg(addresses));
 }
 
 void ProductsPage::setBusy(bool busy)

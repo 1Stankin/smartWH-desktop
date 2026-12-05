@@ -12,6 +12,7 @@
 #include "services.h"
 #include "taskspage.h"
 
+#include <QAbstractButton>
 #include <QDialog>
 #include <QMessageBox>
 #include <QTimer>
@@ -133,11 +134,14 @@ void MainController::connectSignals()
     connect(m_productsPage, &ProductsPage::pickRequested, this, [this] {
         if (m_selectedProductSku.isEmpty() || m_selectedStockAddress.isEmpty())
             return;
+        const QHash<QString, int> available = availabilityForAddress(m_selectedStockAddress);
+        if (available.value(m_selectedProductSku, 0) <= 0)
+            return;
         TaskDraft preset;
         preset.type = TaskType::Pick;
         preset.sku = m_selectedProductSku;
         preset.fromAddress = m_selectedStockAddress;
-        openTaskDialog(preset);
+        openTaskDialog(preset, available);
     });
 
     connect(m_mapPage, &MapPage::refreshRequested, m_warehouse, &WarehouseService::loadState);
@@ -157,13 +161,16 @@ void MainController::connectSignals()
     connect(m_mapPage, &MapPage::pickRequested, this, [this] {
         if (!m_selectedCell.isValid())
             return;
+        const QHash<QString, int> available = availabilityForAddress(m_selectedCell.address);
+        if (available.isEmpty())
+            return;
         TaskDraft preset;
         preset.type = TaskType::Pick;
-        preset.sku = m_selectedProductSku;
-        if (preset.sku.isEmpty() && !m_selectedCell.rows.isEmpty())
-            preset.sku = m_selectedCell.rows.first().sku;
+        preset.sku = available.contains(m_selectedProductSku)
+            ? m_selectedProductSku
+            : m_selectedCell.rows.first().sku;
         preset.fromAddress = m_selectedCell.address;
-        openTaskDialog(preset);
+        openTaskDialog(preset, available);
     });
 
     connect(m_tasksPage, &TasksPage::filterChanged, this, [this](const QString &key) {
@@ -176,6 +183,8 @@ void MainController::connectSignals()
     });
     connect(m_tasksPage, &TasksPage::confirmRequested,
             this, &MainController::openConfirmDialog);
+    connect(m_tasksPage, &TasksPage::cancelRequested,
+            this, &MainController::cancelTask);
     connect(m_journalPage, &JournalPage::refreshRequested,
             this, &MainController::refreshLog);
 
@@ -238,6 +247,17 @@ void MainController::connectSignals()
                 refreshLog();
                 refreshProducts();
             });
+    connect(m_tasksService, &TaskService::taskCancelled, this,
+            [this](const QString &taskId, bool already, const QString &message) {
+                Q_UNUSED(taskId)
+                if (already) {
+                    m_window->showStatusMessage(
+                        message.isEmpty() ? tr("Задание уже отменено") : message, 5000);
+                } else {
+                    m_window->showStatusMessage(tr("Задание отменено"), 5000);
+                }
+                refreshTasks();
+            });
 
     connect(m_logService, &LogService::logLoaded, this,
             [this](const QList<LogEntry> &entries) {
@@ -297,7 +317,8 @@ void MainController::applyProductFilter(const QString &query)
         if (needle.isEmpty()
             || product.name.contains(needle, Qt::CaseInsensitive)
             || product.sku.contains(needle, Qt::CaseInsensitive)
-            || product.barcode.contains(needle, Qt::CaseInsensitive)) {
+            || product.barcode.contains(needle, Qt::CaseInsensitive)
+            || product.category.contains(needle, Qt::CaseInsensitive)) {
             filtered.append(product);
         }
     }
@@ -393,22 +414,108 @@ void MainController::updateStockForProduct(const QString &sku)
         m_productsPage->clearStockSelection();
     }
 
-    m_productsPage->setProductInfo(product.name, product.sku, product.barcode);
-    m_productsPage->setStockSummary(product.total, records.size());
+    m_productsPage->setProductInfo(product.name, product.sku, product.barcode,
+                                   product.unit, product.category);
+    m_productsPage->setStockSummary(product.total, records.size(), product.unit);
 }
 
-void MainController::openTaskDialog(const TaskDraft &preset)
+void MainController::openTaskDialog(const TaskDraft &preset,
+                                   const QHash<QString, int> &availableAtSource)
 {
     if (m_productModel->products().isEmpty()) {
         m_window->showStatusMessage(tr("Сначала загрузите список товаров"), 5000);
         return;
     }
 
-    TaskDialog dialog(m_productModel->products(), preset, m_window);
+    TaskDialog dialog(m_productModel->products(), availableAtSource, preset, m_window);
     if (dialog.exec() != QDialog::Accepted)
         return;
-    m_tasksService->createTask(dialog.draft());
+
+    const TaskDraft draft = dialog.draft();
+    QString error;
+    if (!validateDraft(draft, &error)) {
+        QMessageBox::warning(m_window, tr("Новое задание"), error);
+        return;
+    }
+
+    m_tasksService->createTask(draft);
     m_window->showStatusMessage(tr("Создаю задание…"), 3000);
+}
+
+void MainController::cancelTask(const QString &taskId)
+{
+    const int row = m_taskModel->rowForId(taskId);
+    if (row < 0)
+        return;
+    const Task task = m_taskModel->taskAt(row);
+    if (task.status != TaskStatus::New)
+        return;
+
+    QMessageBox box(QMessageBox::Question, tr("Отмена задания"),
+                    tr("Отменить задание #%1?").arg(task.id),
+                    QMessageBox::Yes | QMessageBox::No, m_window);
+    box.setDefaultButton(QMessageBox::No);
+    box.button(QMessageBox::Yes)->setText(tr("Отменить"));
+    box.button(QMessageBox::No)->setText(tr("Оставить"));
+    if (box.exec() != QMessageBox::Yes)
+        return;
+
+    m_tasksService->cancelTask(task.id);
+    m_window->showStatusMessage(tr("Отменяю задание…"), 3000);
+}
+
+bool MainController::validateDraft(const TaskDraft &draft, QString *error) const
+{
+    const auto fail = [error](const QString &message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+
+    if (m_productModel->rowForSku(draft.sku) < 0)
+        return fail(tr("Товар не найден в каталоге."));
+    if (draft.quantity <= 0)
+        return fail(tr("Количество должно быть положительным."));
+
+    const WarehouseMap map = m_mapModel->map();
+    if (taskTypeHasSource(draft.type)) {
+        const WarehouseCell source = map.cellByAddress(draft.fromAddress);
+        if (!source.isValid())
+            return fail(tr("Ячейка %1 не найдена.").arg(draft.fromAddress));
+
+        int available = 0;
+        for (const CellStock &row : source.rows) {
+            if (row.sku == draft.sku) {
+                available = row.quantity;
+                break;
+            }
+        }
+        if (available <= 0)
+            return fail(tr("В ячейке %1 нет товара %2.").arg(source.address, draft.sku));
+        if (draft.quantity > available) {
+            return fail(tr("В ячейке %1 доступно только %2.")
+                            .arg(source.address)
+                            .arg(available));
+        }
+    }
+
+    if (taskTypeHasTarget(draft.type)) {
+        if (!map.cellByAddress(draft.toAddress).isValid())
+            return fail(tr("Ячейка %1 не найдена.").arg(draft.toAddress));
+        if (taskTypeHasSource(draft.type) && draft.fromAddress == draft.toAddress)
+            return fail(tr("Адреса источника и назначения должны различаться."));
+    }
+
+    return true;
+}
+
+QHash<QString, int> MainController::availabilityForAddress(const QString &address) const
+{
+    QHash<QString, int> result;
+    const WarehouseCell cell = m_mapModel->cellByAddress(address);
+    for (const CellStock &row : cell.rows)
+        result.insert(row.sku, row.quantity);
+    return result;
 }
 
 void MainController::openConfirmDialog(const QString &taskId)

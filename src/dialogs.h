@@ -3,6 +3,7 @@
 #include "types.h"
 
 #include <QDialog>
+#include <QHash>
 
 class AppConfig;
 class QComboBox;
@@ -16,8 +17,9 @@ class TaskDialog : public QDialog
     Q_OBJECT
 
 public:
-    explicit TaskDialog(const QList<Product> &products, const TaskDraft &preset = {},
-                        QWidget *parent = nullptr);
+    explicit TaskDialog(const QList<Product> &products,
+                        const QHash<QString, int> &availableAtSource,
+                        const TaskDraft &preset = {}, QWidget *parent = nullptr);
 
     TaskDraft draft() const;
 
@@ -26,13 +28,17 @@ protected:
 
 private:
     void updateAddressFields();
+    void updateProductList();
+    void updateAvailability();
 
     QList<Product> m_products;
+    QHash<QString, int> m_availableAtSource;
     QComboBox *m_type = nullptr;
     QComboBox *m_product = nullptr;
     QSpinBox *m_quantity = nullptr;
     QLineEdit *m_from = nullptr;
     QLineEdit *m_to = nullptr;
+    QLabel *m_availability = nullptr;
     QPushButton *m_ok = nullptr;
 };
 

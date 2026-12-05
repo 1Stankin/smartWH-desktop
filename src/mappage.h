@@ -69,9 +69,13 @@ private:
     QLabel *m_cellMeta = nullptr;
     QLabel *m_total = nullptr;
     QLabel *m_positions = nullptr;
+    QLabel *m_capacity = nullptr;
+    QLabel *m_fill = nullptr;
     QLabel *m_hint = nullptr;
-    QLabel *m_legendFilled = nullptr;
-    QLabel *m_legendEmpty = nullptr;
+    QLabel *m_legendFree = nullptr;
+    QLabel *m_legendLow = nullptr;
+    QLabel *m_legendMid = nullptr;
+    QLabel *m_legendHigh = nullptr;
     QListWidget *m_products = nullptr;
     QPushButton *m_refresh = nullptr;
     QPushButton *m_place = nullptr;

@@ -18,6 +18,8 @@ struct Product {
     QString sku;
     QString name;
     QString barcode;
+    QString unit;
+    QString category;
     int total = 0;
 };
 
@@ -31,15 +33,22 @@ struct CellStock {
     QString sku;
     QString name;
     QString barcode;
+    QString unit;
+    QString category;
+    QString lot;
     int quantity = 0;
 };
 
 struct WarehouseCell {
     QString address;
     QString zone;
+    QString kind;
+    int aisle = 0;
     int row = 0;
     int column = 0;
+    int capacity = 0;
     int total = 0;
+    int fillPercent = 0;
     QList<CellStock> rows;
 
     bool isValid() const { return !address.isEmpty(); }
@@ -90,7 +99,7 @@ struct WarehouseMap {
 };
 
 enum class TaskType { Place, Move, Pick };
-enum class TaskStatus { New, Done };
+enum class TaskStatus { New, Done, Cancelled };
 
 struct TaskDraft {
     TaskType type = TaskType::Pick;
@@ -112,9 +121,12 @@ struct Task {
     QString sku;
     QString productName;
     QString barcode;
+    QString unit;
     QDateTime createdAt;
     QDateTime doneAt;
+    QDateTime cancelledAt;
     QString scannedCode;
+    QString scannedAddress;
 };
 
 struct LogEntry {

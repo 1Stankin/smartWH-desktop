@@ -33,6 +33,7 @@ TasksPage::TasksPage(QWidget *parent)
     m_filter->addItem(tr("Все задания"), QString());
     m_filter->addItem(tr("Новые"), taskStatusKey(TaskStatus::New));
     m_filter->addItem(tr("Выполненные"), taskStatusKey(TaskStatus::Done));
+    m_filter->addItem(tr("Отменённые"), taskStatusKey(TaskStatus::Cancelled));
 
     m_refresh = new QPushButton(tr("Обновить"));
     m_refresh->setProperty("variant", QStringLiteral("secondary"));
@@ -72,9 +73,13 @@ TasksPage::TasksPage(QWidget *parent)
     auto *footer = new QHBoxLayout;
     auto *hint = new QLabel(tr("Для отбора при подтверждении потребуется штрихкод товара."));
     hint->setObjectName(QStringLiteral("Muted"));
+    m_cancel = new QPushButton(tr("Отменить"));
+    m_cancel->setProperty("variant", QStringLiteral("danger"));
+    m_cancel->setEnabled(false);
     m_confirm = new QPushButton(tr("Подтвердить"));
     m_confirm->setEnabled(false);
     footer->addWidget(hint, 1);
+    footer->addWidget(m_cancel);
     footer->addWidget(m_confirm);
 
     cardLayout->addLayout(cardHeader);
@@ -93,6 +98,11 @@ TasksPage::TasksPage(QWidget *parent)
         const Task task = selectedTask();
         if (!task.id.isEmpty())
             emit confirmRequested(task.id);
+    });
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        const Task task = selectedTask();
+        if (!task.id.isEmpty())
+            emit cancelRequested(task.id);
     });
 }
 
@@ -155,5 +165,7 @@ Task TasksPage::selectedTask() const
 void TasksPage::updateActions()
 {
     const Task task = selectedTask();
-    m_confirm->setEnabled(!task.id.isEmpty() && task.status == TaskStatus::New);
+    const bool isNew = !task.id.isEmpty() && task.status == TaskStatus::New;
+    m_confirm->setEnabled(isNew);
+    m_cancel->setEnabled(isNew);
 }

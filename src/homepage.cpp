@@ -160,7 +160,7 @@ HomePage::HomePage(QWidget *parent)
 
     auto *actionsCard = new QFrame(this);
     actionsCard->setObjectName(QStringLiteral("Card"));
-    actionsCard->setFixedWidth(286);
+    actionsCard->setFixedWidth(300);
     auto *actionsLayout = new QVBoxLayout(actionsCard);
     actionsLayout->setContentsMargins(18, 18, 18, 18);
     actionsLayout->setSpacing(10);
@@ -210,6 +210,7 @@ void HomePage::setRecentOperations(const QList<LogEntry> &entries)
         m_recent->insertRow(i);
         auto *timeItem = new QTableWidgetItem(
             entry.timestamp.toLocalTime().toString(QStringLiteral("HH:mm")));
+        timeItem->setFont(Theme::monoFont());
         auto *typeItem = new QTableWidgetItem(taskTypeLabel(entry.type));
         auto *productItem = new QTableWidgetItem(entry.productName);
         m_recent->setItem(i, 0, timeItem);
@@ -244,7 +245,7 @@ void HomePage::setConnectionState(bool online)
 
 void HomePage::updateIcons()
 {
-    const QColor ink = Theme::instance().color(Theme::Role::Text);
+    const QColor ink = Theme::instance().color(Theme::Role::Accent);
     for (int i = 0; i < m_metricIcons.size(); ++i) {
         m_metricIcons.at(i)->setPixmap(Theme::lineIcon(i + 1, ink).pixmap(22, 22));
     }

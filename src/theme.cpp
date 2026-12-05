@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QFontDatabase>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -50,41 +51,47 @@ QColor Theme::color(Role role) const
     const bool dark = isDark();
     switch (role) {
     case Role::Background:
-        return dark ? QColor(QStringLiteral("#121419")) : QColor(QStringLiteral("#F6F1E7"));
+        return dark ? QColor(QStringLiteral("#1E1E1E")) : QColor(QStringLiteral("#FFFFFF"));
     case Role::Sidebar:
-        return dark ? QColor(QStringLiteral("#0E1014")) : QColor(QStringLiteral("#FFFCF5"));
+        return dark ? QColor(QStringLiteral("#2A2A2A")) : QColor(QStringLiteral("#F7F7F7"));
     case Role::Card:
-        return dark ? QColor(QStringLiteral("#1B1F27")) : QColor(QStringLiteral("#FFFFFF"));
+        return dark ? QColor(QStringLiteral("#2A2A2A")) : QColor(QStringLiteral("#FFFFFF"));
     case Role::CardAlt:
-        return dark ? QColor(QStringLiteral("#222731")) : QColor(QStringLiteral("#FBF7EF"));
+        return dark ? QColor(QStringLiteral("#333333")) : QColor(QStringLiteral("#F7F7F7"));
     case Role::Text:
-        return dark ? QColor(QStringLiteral("#F3F4F6")) : QColor(QStringLiteral("#20232B"));
+        return dark ? QColor(QStringLiteral("#EAEAEA")) : QColor(QStringLiteral("#1F1F1F"));
     case Role::Muted:
-        return dark ? QColor(QStringLiteral("#9AA1AE")) : QColor(QStringLiteral("#7A7F8C"));
+        return dark ? QColor(QStringLiteral("#B0B0B0")) : QColor(QStringLiteral("#666666"));
     case Role::Border:
-        return dark ? QColor(QStringLiteral("#2A2F3A")) : QColor(QStringLiteral("#E9E0D1"));
+        return dark ? QColor(QStringLiteral("#3A3A3A")) : QColor(QStringLiteral("#E6E6E6"));
     case Role::Accent:
-        return QColor(QStringLiteral("#FFD84D"));
+        return dark ? QColor(QStringLiteral("#F6D000")) : QColor(QStringLiteral("#C62828"));
     case Role::AccentHover:
-        return QColor(QStringLiteral("#FFCE2E"));
+        return dark ? QColor(QStringLiteral("#E0BE00")) : QColor(QStringLiteral("#B71C1C"));
     case Role::AccentSoft:
-        return dark ? QColor(QStringLiteral("#3A3218")) : QColor(QStringLiteral("#FFF3C9"));
+        return dark ? QColor(QStringLiteral("#3A3410")) : QColor(QStringLiteral("#FDECEC"));
     case Role::AccentText:
-        return QColor(QStringLiteral("#20232B"));
+        return dark ? QColor(QStringLiteral("#1F1F1F")) : QColor(QStringLiteral("#FFFFFF"));
+    case Role::BrandYellow:
+        return QColor(QStringLiteral("#F6D000"));
     case Role::Success:
-        return dark ? QColor(QStringLiteral("#5BD68A")) : QColor(QStringLiteral("#2E8B57"));
+        return QColor(QStringLiteral("#4CAF50"));
     case Role::Warning:
-        return dark ? QColor(QStringLiteral("#FFD166")) : QColor(QStringLiteral("#A77400"));
+        return QColor(QStringLiteral("#F9A825"));
     case Role::Danger:
-        return dark ? QColor(QStringLiteral("#FF7A7A")) : QColor(QStringLiteral("#C93C3C"));
+        return QColor(QStringLiteral("#D32F2F"));
+    case Role::Info:
+        return QColor(QStringLiteral("#2196F3"));
+    case Role::Gray:
+        return QColor(QStringLiteral("#9E9E9E"));
     case Role::MapEmpty:
-        return dark ? QColor(QStringLiteral("#1D222B")) : QColor(QStringLiteral("#FFFDF7"));
+        return dark ? QColor(QStringLiteral("#2A2A2A")) : QColor(QStringLiteral("#F7F7F7"));
     case Role::MapFilled:
-        return dark ? QColor(QStringLiteral("#3A3218")) : QColor(QStringLiteral("#FFF0B8"));
+        return dark ? QColor(QStringLiteral("#333333")) : QColor(QStringLiteral("#FFF8D6"));
     case Role::MapBorder:
-        return dark ? QColor(QStringLiteral("#343A46")) : QColor(QStringLiteral("#E7DDCB"));
+        return dark ? QColor(QStringLiteral("#3A3A3A")) : QColor(QStringLiteral("#E6E6E6"));
     case Role::MapText:
-        return dark ? QColor(QStringLiteral("#E6E8EC")) : QColor(QStringLiteral("#343844"));
+        return dark ? QColor(QStringLiteral("#EAEAEA")) : QColor(QStringLiteral("#1F1F1F"));
     }
     return {};
 }
@@ -177,6 +184,29 @@ QIcon Theme::lineIcon(int kind, const QColor &color)
         painter.drawEllipse(QPointF(7.5, 13.5), 1.8, 1.8);
     }
     return QIcon(pixmap);
+}
+
+void Theme::installFonts()
+{
+    const int onestId = QFontDatabase::addApplicationFont(
+        QStringLiteral(":/assets/Onest-Regular.ttf"));
+    if (onestId >= 0) {
+        const QStringList families = QFontDatabase::applicationFontFamilies(onestId);
+        if (!families.isEmpty()) {
+            QFont font(families.first());
+            font.setPointSize(10);
+            qApp->setFont(font);
+        }
+    }
+    QFontDatabase::addApplicationFont(QStringLiteral(":/assets/IBMPlexMono-Regular.ttf"));
+}
+
+QFont Theme::monoFont()
+{
+    QFont font(QStringLiteral("IBM Plex Mono"));
+    font.setPointSizeF(QApplication::font().pointSizeF());
+    font.setStyleHint(QFont::Monospace);
+    return font;
 }
 
 void Theme::loadMode()

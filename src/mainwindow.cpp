@@ -38,10 +38,15 @@ MainWindow::MainWindow(QWidget *parent)
 
     auto *brandRow = new QHBoxLayout;
     brandRow->setSpacing(10);
-    auto *logo = new QLabel(QStringLiteral("SW"), sidebar);
+    auto *logo = new QLabel(sidebar);
     logo->setObjectName(QStringLiteral("BrandLogo"));
     logo->setAlignment(Qt::AlignCenter);
-    logo->setFixedSize(40, 40);
+    logo->setFixedSize(42, 42);
+    const QIcon logoIcon(QStringLiteral(":/assets/logo.svg"));
+    if (logoIcon.isNull())
+        logo->setText(QStringLiteral("SW"));
+    else
+        logo->setPixmap(logoIcon.pixmap(42, 42));
     auto *brandText = new QVBoxLayout;
     brandText->setSpacing(1);
     auto *brandTitle = new QLabel(tr("Smart Warehouse"), sidebar);
@@ -147,7 +152,7 @@ MainWindow::MainWindow(QWidget *parent)
             QListWidgetItem *item = m_navigation->item(i);
             const bool selected = i == m_navigation->currentRow();
             item->setIcon(Theme::lineIcon(i, Theme::instance().color(
-                selected ? Theme::Role::Text : Theme::Role::Muted)));
+                selected ? Theme::Role::AccentText : Theme::Role::Muted)));
         }
     });
     connect(m_search, &QLineEdit::returnPressed, this, [this] {
@@ -162,7 +167,7 @@ MainWindow::MainWindow(QWidget *parent)
             QListWidgetItem *item = m_navigation->item(i);
             const bool selected = i == m_navigation->currentRow();
             item->setIcon(Theme::lineIcon(i, Theme::instance().color(
-                selected ? Theme::Role::Text : Theme::Role::Muted)));
+                selected ? Theme::Role::AccentText : Theme::Role::Muted)));
         }
     });
 
@@ -175,12 +180,11 @@ void MainWindow::addPage(const QString &title, QWidget *page)
     item->setSizeHint(QSize(0, 46));
     const int index = m_navigation->count() - 1;
     item->setIcon(Theme::lineIcon(index, Theme::instance().color(
-        index == m_navigation->currentRow() ? Theme::Role::Text : Theme::Role::Muted)));
+        index == m_navigation->currentRow() ? Theme::Role::AccentText : Theme::Role::Muted)));
     m_stack->addWidget(page);
     if (m_navigation->count() == 1)
         m_navigation->setCurrentRow(0);
 }
-
 
 void MainWindow::setCurrentPage(int index)
 {

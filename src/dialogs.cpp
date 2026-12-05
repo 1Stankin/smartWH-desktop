@@ -11,6 +11,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -34,19 +35,25 @@ QString productLabel(const Product &product)
 {
     QString text = product.sku.isEmpty() ? product.name
                                          : QStringLiteral("%1 · %2").arg(product.sku, product.name);
-    if (product.total > 0)
-        text += QObject::tr(" · всего %1").arg(product.total);
+    if (product.total > 0) {
+        text += product.unit.isEmpty()
+            ? QObject::tr(" · всего %1").arg(product.total)
+            : QObject::tr(" · всего %1 %2").arg(product.total).arg(product.unit);
+    }
     return text;
 }
 
 }
 
-TaskDialog::TaskDialog(const QList<Product> &products, const TaskDraft &preset, QWidget *parent)
+TaskDialog::TaskDialog(const QList<Product> &products,
+                       const QHash<QString, int> &availableAtSource,
+                       const TaskDraft &preset, QWidget *parent)
     : QDialog(parent)
     , m_products(products)
+    , m_availableAtSource(availableAtSource)
 {
     setWindowTitle(tr("Новое задание"));
-    setMinimumWidth(540);
+    setMinimumWidth(560);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(24, 22, 24, 20);
@@ -66,23 +73,20 @@ TaskDialog::TaskDialog(const QList<Product> &products, const TaskDraft &preset, 
     m_type = new QComboBox;
     m_type->addItem(taskTypeLabel(TaskType::Place), taskTypeKey(TaskType::Place));
     m_type->addItem(taskTypeLabel(TaskType::Move), taskTypeKey(TaskType::Move));
-    m_type->addItem(taskTypeLabel(TaskType::Pick), taskTypeKey(TaskType::Pick));
+    if (!m_availableAtSource.isEmpty())
+        m_type->addItem(taskTypeLabel(TaskType::Pick), taskTypeKey(TaskType::Pick));
 
     m_product = new QComboBox;
-    if (m_products.isEmpty()) {
-        m_product->addItem(tr("Нет доступных товаров"), QString());
-    } else {
-        for (const Product &product : m_products)
-            m_product->addItem(productLabel(product), product.sku);
-    }
 
     m_quantity = new QSpinBox;
-    m_quantity->setRange(1, 1000000);
+    m_quantity->setRange(1, 100000);
     m_quantity->setValue(1);
 
     m_from = new QLineEdit;
+    m_from->setObjectName(QStringLiteral("CodeInput"));
     m_from->setPlaceholderText(tr("Например, A-1-1"));
     m_to = new QLineEdit;
+    m_to->setObjectName(QStringLiteral("CodeInput"));
     m_to->setPlaceholderText(tr("Например, A-1-2"));
 
     form->addRow(tr("Операция"), m_type);
@@ -92,25 +96,38 @@ TaskDialog::TaskDialog(const QList<Product> &products, const TaskDraft &preset, 
     form->addRow(tr("Куда"), m_to);
     root->addLayout(form);
 
+    m_availability = new QLabel;
+    m_availability->setObjectName(QStringLiteral("Muted"));
+    m_availability->setWordWrap(true);
+    root->addWidget(m_availability);
+
     auto *buttons = makeButtons(this, tr("Создать"));
     m_ok = buttons->button(QDialogButtonBox::Ok);
-    m_ok->setEnabled(!m_products.isEmpty());
     root->addWidget(buttons);
 
-    const int typeIndex = m_type->findData(taskTypeKey(preset.type));
+    int typeIndex = m_type->findData(taskTypeKey(preset.type));
+    if (typeIndex < 0)
+        typeIndex = m_type->findData(taskTypeKey(TaskType::Place));
     m_type->setCurrentIndex(qMax(0, typeIndex));
+    m_from->setText(preset.fromAddress);
+    m_to->setText(preset.toAddress);
+    updateAddressFields();
+    updateProductList();
+
     if (!preset.sku.isEmpty()) {
         const int productIndex = m_product->findData(preset.sku);
         if (productIndex >= 0)
             m_product->setCurrentIndex(productIndex);
     }
-    m_quantity->setValue(qMax(1, preset.quantity));
-    m_from->setText(preset.fromAddress);
-    m_to->setText(preset.toAddress);
-    updateAddressFields();
+    updateAvailability();
+    m_quantity->setValue(qBound(1, qMax(1, preset.quantity), m_quantity->maximum()));
 
     connect(m_type, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
         updateAddressFields();
+        updateProductList();
+    });
+    connect(m_product, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
+        updateAvailability();
     });
 }
 
@@ -127,9 +144,9 @@ TaskDraft TaskDialog::draft() const
     }
     result.quantity = m_quantity->value();
     if (taskTypeHasSource(result.type))
-        result.fromAddress = m_from->text().trimmed().toUpper();
+        result.fromAddress = normalizeAddress(m_from->text());
     if (taskTypeHasTarget(result.type))
-        result.toAddress = m_to->text().trimmed().toUpper();
+        result.toAddress = normalizeAddress(m_to->text());
     return result;
 }
 
@@ -154,6 +171,19 @@ void TaskDialog::accept()
                              tr("Адреса источника и назначения должны различаться."));
         return;
     }
+    if (result.type == TaskType::Pick) {
+        const int available = m_availableAtSource.value(result.sku, 0);
+        if (available <= 0) {
+            QMessageBox::warning(this, tr("Новое задание"),
+                                 tr("В выбранной ячейке нет этого товара."));
+            return;
+        }
+        if (result.quantity > available) {
+            QMessageBox::warning(this, tr("Новое задание"),
+                                 tr("На адресе доступно только %1.").arg(available));
+            return;
+        }
+    }
     QDialog::accept();
 }
 
@@ -165,13 +195,14 @@ void TaskDialog::updateAddressFields()
 
     m_from->setEnabled(source);
     m_to->setEnabled(target);
-    if (!source)
-        m_from->clear();
-    if (!target)
-        m_to->clear();
+    m_from->setReadOnly(type == TaskType::Pick && !m_availableAtSource.isEmpty());
+    m_from->setToolTip(m_from->isReadOnly()
+                           ? tr("Адрес отбора задан выбранной ячейкой")
+                           : QString());
+    m_to->setToolTip({});
 
     if (type == TaskType::Pick) {
-        m_from->setPlaceholderText(tr("Откуда отобрать, например A-1-1"));
+        m_from->setPlaceholderText(tr("Адрес отбора задан выбранной ячейкой"));
         m_to->setPlaceholderText(tr("Не используется"));
     } else if (type == TaskType::Place) {
         m_from->setPlaceholderText(tr("Не используется"));
@@ -179,6 +210,70 @@ void TaskDialog::updateAddressFields()
     } else {
         m_from->setPlaceholderText(tr("Откуда, например A-1-1"));
         m_to->setPlaceholderText(tr("Куда, например A-1-2"));
+    }
+}
+
+void TaskDialog::updateProductList()
+{
+    const TaskType type = taskTypeFromKey(m_type->currentData().toString());
+    const QString previous = m_product->currentData().toString();
+
+    const QSignalBlocker blocker(m_product);
+    m_product->clear();
+    for (const Product &product : m_products) {
+        if (type == TaskType::Pick
+            && m_availableAtSource.value(product.sku, 0) <= 0) {
+            continue;
+        }
+        m_product->addItem(productLabel(product), product.sku);
+    }
+
+    if (m_product->count() == 0) {
+        m_product->addItem(tr("Нет доступных товаров"), QString());
+        m_ok->setEnabled(false);
+    } else {
+        const int previousIndex = m_product->findData(previous);
+        m_product->setCurrentIndex(previousIndex >= 0 ? previousIndex : 0);
+        m_ok->setEnabled(true);
+    }
+    updateAvailability();
+}
+
+void TaskDialog::updateAvailability()
+{
+    const TaskType type = taskTypeFromKey(m_type->currentData().toString());
+    const QString sku = m_product->currentData().toString();
+
+    if (type != TaskType::Pick) {
+        m_availability->setVisible(false);
+        m_quantity->setMaximum(100000);
+        m_ok->setEnabled(!sku.isEmpty());
+        return;
+    }
+
+    const int available = m_availableAtSource.value(sku, 0);
+    QString unit;
+    for (const Product &product : m_products) {
+        if (product.sku == sku) {
+            unit = product.unit;
+            break;
+        }
+    }
+    const QString amount = unit.isEmpty()
+        ? QString::number(available)
+        : QStringLiteral("%1 %2").arg(available).arg(unit);
+
+    m_availability->setVisible(true);
+    if (available > 0) {
+        m_availability->setText(tr("Доступно на адресе: %1").arg(amount));
+        m_quantity->setMaximum(qMin(available, 100000));
+        if (m_quantity->value() > m_quantity->maximum())
+            m_quantity->setValue(m_quantity->maximum());
+        m_ok->setEnabled(true);
+    } else {
+        m_availability->setText(tr("В выбранной ячейке нет этого товара."));
+        m_quantity->setMaximum(1);
+        m_ok->setEnabled(false);
     }
 }
 
@@ -224,7 +319,10 @@ ConfirmDialog::ConfirmDialog(const Task &task, QWidget *parent)
         addRow(tr("Откуда"), task.fromAddress);
     if (!task.toAddress.isEmpty())
         addRow(tr("Куда"), task.toAddress);
-    addRow(tr("Количество"), QString::number(task.quantity));
+    const QString amount = task.unit.isEmpty()
+        ? QString::number(task.quantity)
+        : QStringLiteral("%1 %2").arg(task.quantity).arg(task.unit);
+    addRow(tr("Количество"), amount);
     root->addWidget(summary);
 
     auto *form = new QFormLayout;
@@ -233,13 +331,16 @@ ConfirmDialog::ConfirmDialog(const Task &task, QWidget *parent)
 
     if (task.type == TaskType::Pick) {
         m_scannedCode = new QLineEdit(task.barcode);
+        m_scannedCode->setObjectName(QStringLiteral("CodeInput"));
         m_scannedCode->setPlaceholderText(tr("Отсканируйте или введите штрихкод"));
         form->addRow(tr("Штрихкод"), m_scannedCode);
     }
 
     m_actualQuantity = new QSpinBox;
-    m_actualQuantity->setRange(1, 1000000);
+    m_actualQuantity->setRange(1, 100000);
     m_actualQuantity->setValue(qMax(1, task.quantity));
+    if (!task.unit.isEmpty())
+        m_actualQuantity->setSuffix(QStringLiteral(" %1").arg(task.unit));
     form->addRow(tr("Фактически"), m_actualQuantity);
     root->addLayout(form);
 

@@ -19,8 +19,10 @@ public:
     void setProductsModel(QAbstractItemModel *model);
     void setStockModel(QAbstractItemModel *model);
     void setProductCount(int count);
-    void setProductInfo(const QString &name, const QString &sku, const QString &barcode);
-    void setStockSummary(int total, int addresses);
+    void setProductInfo(const QString &name, const QString &sku, const QString &barcode,
+                        const QString &unit = QString(),
+                        const QString &category = QString());
+    void setStockSummary(int total, int addresses, const QString &unit = QString());
     void setBusy(bool busy);
 
     bool selectFirstProduct();

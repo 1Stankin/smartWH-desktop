@@ -3,6 +3,7 @@
 #include "types.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QObject>
 
 class ApiClient;
@@ -44,7 +45,11 @@ private:
     void updateHomeMetrics();
     void refreshLog();
     void updateStockForProduct(const QString &sku);
-    void openTaskDialog(const TaskDraft &preset);
+    void openTaskDialog(const TaskDraft &preset,
+                        const QHash<QString, int> &availableAtSource = {});
+    void cancelTask(const QString &taskId);
+    bool validateDraft(const TaskDraft &draft, QString *error) const;
+    QHash<QString, int> availabilityForAddress(const QString &address) const;
     void openConfirmDialog(const QString &taskId);
     void openSettings();
     void showError(const QString &title, const QString &message);

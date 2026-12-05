@@ -4,6 +4,9 @@
 #include "theme.h"
 
 #include <QApplication>
+#include <QIcon>
+#include <QLibraryInfo>
+#include <QTranslator>
 #include <QStyleFactory>
 
 int main(int argc, char *argv[])
@@ -14,7 +17,18 @@ int main(int argc, char *argv[])
     QApplication::setApplicationDisplayName(QStringLiteral("Smart Warehouse"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
+    QTranslator qtTranslator;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QString translationsPath = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
+#else
+    const QString translationsPath = QLibraryInfo::location(QLibraryInfo::TranslationsPath);
+#endif
+    if (qtTranslator.load(QStringLiteral("qtbase_ru"), translationsPath))
+        app.installTranslator(&qtTranslator);
+
+    Theme::installFonts();
     Theme::instance().apply();
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/logo.svg")));
 
     AppConfig config;
     MainWindow window;
