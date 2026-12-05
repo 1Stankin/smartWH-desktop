@@ -103,23 +103,47 @@ QLineEdit#GlobalSearch:focus {
     background-color: #FFFFFF;
 }
 
-QLabel#ConnectionPill {
-    background-color: #E8F5E9;
-    color: #2E7D32;
+QFrame#ConnectionPill {
+    background-color: #F7F7F7;
+    border: 1px solid #E6E6E6;
     border-radius: 10px;
-    padding: 7px 11px;
+}
+
+QLabel#ConnectionText {
+    color: #666666;
     font-size: 12px;
     font-weight: 600;
 }
 
-QLabel#ConnectionPill[state="offline"] {
-    background-color: #FDECEC;
-    color: #C62828;
+QLabel#ConnectionDot {
+    background-color: #888888;
+    border-radius: 4px;
 }
 
-QLabel#ConnectionPill[state="pending"] {
-    background-color: #F7F7F7;
-    color: #666666;
+QFrame#ConnectionPill[state="online"] {
+    background-color: #EEF7EF;
+    border-color: #CFE5D2;
+}
+
+QFrame#ConnectionPill[state="online"] QLabel#ConnectionText {
+    color: #276538;
+}
+
+QFrame#ConnectionPill[state="online"] QLabel#ConnectionDot {
+    background-color: #38854C;
+}
+
+QFrame#ConnectionPill[state="offline"] {
+    background-color: #FDF0EF;
+    border-color: #EDD2D0;
+}
+
+QFrame#ConnectionPill[state="offline"] QLabel#ConnectionText {
+    color: #A33131;
+}
+
+QFrame#ConnectionPill[state="offline"] QLabel#ConnectionDot {
+    background-color: #B74343;
 }
 
 QFrame#Card {

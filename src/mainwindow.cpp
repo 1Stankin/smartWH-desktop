@@ -82,22 +82,38 @@ MainWindow::MainWindow(QWidget *parent)
     topBar->setFixedHeight(68);
     auto *topLayout = new QHBoxLayout(topBar);
     topLayout->setContentsMargins(28, 12, 28, 12);
-    topLayout->setSpacing(12);
+    topLayout->setSpacing(10);
+    constexpr int topControlHeight = 40;
 
     m_search = new QLineEdit(topBar);
     m_search->setObjectName(QStringLiteral("GlobalSearch"));
     m_search->setPlaceholderText(tr("Поиск товаров, SKU или штрихкода…"));
     m_search->setClearButtonEnabled(true);
+    m_search->setFixedHeight(topControlHeight);
     m_search->setMaximumWidth(520);
 
-    m_connection = new QLabel(tr("Подключение…"), topBar);
+    m_connection = new QFrame(topBar);
     m_connection->setObjectName(QStringLiteral("ConnectionPill"));
     m_connection->setProperty("state", QStringLiteral("pending"));
+    m_connection->setFixedHeight(topControlHeight);
+    m_connection->setMinimumWidth(160);
+    m_connection->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+    auto *connectionLayout = new QHBoxLayout(m_connection);
+    connectionLayout->setContentsMargins(12, 0, 12, 0);
+    connectionLayout->setSpacing(8);
+    connectionLayout->setAlignment(Qt::AlignCenter);
+    auto *connectionDot = new QLabel(m_connection);
+    connectionDot->setObjectName(QStringLiteral("ConnectionDot"));
+    connectionDot->setFixedSize(8, 8);
+    m_connectionText = new QLabel(tr("Подключение…"), m_connection);
+    m_connectionText->setObjectName(QStringLiteral("ConnectionText"));
+    connectionLayout->addWidget(connectionDot);
+    connectionLayout->addWidget(m_connectionText);
 
     m_themeButton = new QPushButton(topBar);
     m_themeButton->setObjectName(QStringLiteral("ThemeButton"));
     m_themeButton->setProperty("variant", QStringLiteral("secondary"));
-    m_themeButton->setFixedSize(38, 38);
+    m_themeButton->setFixedSize(topControlHeight, topControlHeight);
     m_themeButton->setIconSize(QSize(20, 20));
     m_themeButton->setFocusPolicy(Qt::TabFocus);
     m_themeButton->setAccessibleName(tr("Переключить тему"));
@@ -175,19 +191,24 @@ void MainWindow::setCurrentPage(int index)
 
 void MainWindow::setServerAddress(const QString &address)
 {
-    m_serverAddress = address;
-    if (m_connection)
-        m_connection->setToolTip(address);
+    m_connection->setToolTip(address);
 }
 
 void MainWindow::setConnectionState(bool online)
 {
-    m_connection->setText(online ? tr("Сервер доступен") : tr("Нет связи"));
-    m_connection->setProperty("state", online ? QStringLiteral("online")
-                                              : QStringLiteral("offline"));
-    m_connection->style()->unpolish(m_connection);
-    m_connection->style()->polish(m_connection);
-    m_connection->setToolTip(m_serverAddress);
+    const QString state = online ? QStringLiteral("online") : QStringLiteral("offline");
+    if (m_connection->property("state").toString() == state)
+        return;
+
+    m_connectionText->setText(online ? tr("Сервер доступен") : tr("Нет связи"));
+    m_connection->setProperty("state", state);
+    auto widgets = m_connection->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
+    widgets.prepend(m_connection);
+    for (QWidget *widget : widgets) {
+        widget->style()->unpolish(widget);
+        widget->style()->polish(widget);
+        widget->update();
+    }
 }
 
 void MainWindow::showStatusMessage(const QString &message, int timeout)

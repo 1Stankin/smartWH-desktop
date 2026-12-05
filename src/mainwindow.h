@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -32,10 +33,10 @@ private:
 
     QListWidget *m_navigation = nullptr;
     QStackedWidget *m_stack = nullptr;
-    QLabel *m_connection = nullptr;
+    QFrame *m_connection = nullptr;
+    QLabel *m_connectionText = nullptr;
     QLineEdit *m_search = nullptr;
     QPushButton *m_themeButton = nullptr;
     QPushButton *m_settingsButton = nullptr;
     QLabel *m_logo = nullptr;
-    QString m_serverAddress;
 };
