@@ -15,10 +15,13 @@ ApiClient::ApiClient(AppConfig *config, QObject *parent)
     , m_network(new QNetworkAccessManager(this))
     , m_baseUrl(config->baseUrl())
 {
+    connect(&m_healthTimer, &QTimer::timeout, this, &ApiClient::checkHealth);
     connect(m_config, &AppConfig::changed, this, [this] {
         if (m_baseUrl != m_config->baseUrl()) {
             m_baseUrl = m_config->baseUrl();
             ++m_serverGeneration;
+            if (m_healthTimer.isActive())
+                resetHealthMonitor();
         }
     });
 }
@@ -28,9 +31,7 @@ QNetworkReply *ApiClient::get(const QString &path, const QUrlQuery &query)
     QUrl url = endpoint(path);
     if (!query.isEmpty())
         url.setQuery(query);
-    QNetworkReply *reply = m_network->get(makeRequest(url));
-    track(reply);
-    return reply;
+    return m_network->get(makeRequest(url));
 }
 
 QNetworkReply *ApiClient::post(const QString &path, const QJsonObject &body)
@@ -51,9 +52,7 @@ QNetworkReply *ApiClient::post(const QString &path, const QByteArray &body, cons
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     request.setTransferTimeout(120000);
 #endif
-    QNetworkReply *reply = m_network->post(request, body);
-    track(reply);
-    return reply;
+    return m_network->post(request, body);
 }
 
 QNetworkReply *ApiClient::patch(const QString &path, const QJsonObject &body)
@@ -63,9 +62,7 @@ QNetworkReply *ApiClient::patch(const QString &path, const QJsonObject &body)
 
 QNetworkReply *ApiClient::deleteResource(const QString &path)
 {
-    QNetworkReply *reply = m_network->deleteResource(makeRequest(endpoint(path)));
-    track(reply);
-    return reply;
+    return m_network->deleteResource(makeRequest(endpoint(path)));
 }
 
 bool ApiClient::isSuccess(QNetworkReply *reply)
@@ -137,15 +134,9 @@ QString ApiClient::errorMessage(QNetworkReply *reply)
 QNetworkReply *ApiClient::send(const QByteArray &verb, const QString &path, const QByteArray &body)
 {
     const QNetworkRequest request = makeRequest(endpoint(path));
-    QNetworkReply *reply = nullptr;
     if (verb == QByteArrayLiteral("POST"))
-        reply = m_network->post(request, body);
-    else if (verb == QByteArrayLiteral("GET"))
-        reply = m_network->get(request);
-    else
-        reply = m_network->sendCustomRequest(request, verb, body);
-    track(reply);
-    return reply;
+        return m_network->post(request, body);
+    return m_network->sendCustomRequest(request, verb, body);
 }
 
 QUrl ApiClient::endpoint(const QString &path) const
@@ -173,12 +164,55 @@ QNetworkRequest ApiClient::makeRequest(const QUrl &url) const
     return request;
 }
 
-void ApiClient::track(QNetworkReply *reply)
+void ApiClient::startHealthMonitoring(int intervalMs)
 {
-    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = serverGeneration()] {
-        if (generation != serverGeneration())
+    if (m_healthTimer.isActive())
+        return;
+    m_healthTimer.setInterval(intervalMs);
+    resetHealthMonitor();
+}
+
+void ApiClient::resetHealthMonitor()
+{
+    if (m_healthReply) {
+        QNetworkReply *previous = m_healthReply;
+        m_healthReply = nullptr;
+        previous->abort();
+    }
+    m_healthStatus = ConnectionStatus::Checking;
+    emit connectionStateChanged(m_healthStatus);
+    m_healthTimer.start();
+    checkHealth();
+}
+
+void ApiClient::checkHealth()
+{
+    if (m_healthReply)
+        return;
+
+    QNetworkRequest request = makeRequest(endpoint(QStringLiteral("health")));
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    QNetworkReply *reply = m_network->get(request);
+    m_healthReply = reply;
+    QTimer::singleShot(3000, reply, [reply] {
+        if (reply->isRunning())
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        if (reply != m_healthReply)
             return;
-        const bool hasResponse = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
-        emit connectionStateChanged(hasResponse);
+        m_healthReply = nullptr;
+        bool healthy = false;
+        if (isSuccess(reply)) {
+            const QJsonObject health = QJsonDocument::fromJson(reply->readAll()).object();
+            healthy = health.value(QStringLiteral("ok")).toBool()
+                && health.value(QStringLiteral("service")).toString() == QStringLiteral("wms");
+        }
+        const auto status = healthy ? ConnectionStatus::Online : ConnectionStatus::Offline;
+        if (status != m_healthStatus) {
+            m_healthStatus = status;
+            emit connectionStateChanged(status);
+        }
     });
 }

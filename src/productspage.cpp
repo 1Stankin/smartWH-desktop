@@ -19,7 +19,6 @@ ProductsPage::ProductsPage(QWidget *parent)
     ui.setupUi(this);
     setMinimumWidth(1);
     m_contentLayout = ui.contentLayout;
-    m_refresh = ui.refreshButton;
     m_productCount = ui.productCount;
     m_search = ui.ProductSearch;
     m_products = ui.ProductsTable;
@@ -45,7 +44,6 @@ ProductsPage::ProductsPage(QWidget *parent)
         m_debounce->stop();
         emit searchChanged(m_search->text().trimmed());
     });
-    connect(m_refresh, &QPushButton::clicked, this, &ProductsPage::refreshRequested);
     connect(m_place, &QPushButton::clicked, this, &ProductsPage::placeRequested);
     connect(m_move, &QPushButton::clicked, this, &ProductsPage::moveRequested);
     connect(m_pick, &QPushButton::clicked, this, &ProductsPage::pickRequested);
@@ -139,7 +137,6 @@ void ProductsPage::setStockSummary(int total, int addresses, const QString &unit
 
 void ProductsPage::setBusy(bool busy)
 {
-    m_refresh->setEnabled(!busy);
     m_search->setEnabled(!busy);
 }
 

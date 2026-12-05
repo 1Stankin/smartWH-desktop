@@ -43,7 +43,6 @@ signals:
     void pickRequested();
     void placeRequested();
     void moveRequested();
-    void refreshRequested();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -58,7 +57,6 @@ private:
     QLabel *m_productCount = nullptr;
     QLabel *m_stockSubtitle = nullptr;
     QLabel *m_stockSummary = nullptr;
-    QPushButton *m_refresh = nullptr;
     QPushButton *m_pick = nullptr;
     QPushButton *m_place = nullptr;
     QPushButton *m_move = nullptr;

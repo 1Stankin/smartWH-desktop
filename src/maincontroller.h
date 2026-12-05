@@ -5,9 +5,11 @@
 #include <QDateTime>
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 
 class ApiClient;
 class AppConfig;
+class SettingsDialog;
 class MainWindow;
 class WarehouseService;
 class TaskService;
@@ -37,8 +39,9 @@ private:
     void connectSignals();
     void loadAll();
     void clearWarehouse();
+    void setDatasetAction(DatasetAction action, const QString &message = {});
     void selectDataset();
-    void refreshProducts();
+    void exportDataset();
     void applyProductFilter(const QString &query);
     void applyTaskFilter();
     void updateHomeMetrics();
@@ -55,6 +58,8 @@ private:
     void showError(const QString &title, const QString &message);
     void showOperationError(const QString &title, const QString &message);
 
+    QPointer<SettingsDialog> m_settingsDialog;
+    DatasetAction m_datasetAction = DatasetAction::Idle;
     AppConfig *m_config = nullptr;
     MainWindow *m_window = nullptr;
     ApiClient *m_api = nullptr;

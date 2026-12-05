@@ -94,8 +94,6 @@ HomePage::HomePage(QWidget *parent)
     header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(2, QHeaderView::Stretch);
 
-    connect(m_ui->refreshAllButton, &QPushButton::clicked, this, &HomePage::refreshRequested);
-    connect(m_ui->importDatasetButton, &QPushButton::clicked, this, &HomePage::importDatasetRequested);
     connect(m_ui->viewJournalButton, &QPushButton::clicked, this, &HomePage::journalRequested);
     connect(&Theme::instance(), &Theme::changed, this, &HomePage::updateIcons);
 
@@ -105,12 +103,6 @@ HomePage::HomePage(QWidget *parent)
 }
 
 HomePage::~HomePage() = default;
-
-void HomePage::setImportBusy(bool busy)
-{
-    m_ui->importDatasetButton->setEnabled(!busy);
-    m_ui->importDatasetButton->setText(busy ? tr("Загрузка…") : tr("Загрузить датасет…"));
-}
 
 void HomePage::resizeEvent(QResizeEvent *event)
 {
@@ -163,9 +155,9 @@ void HomePage::setRecentOperations(const QList<LogEntry> &entries)
     m_ui->recentEmptyLabel->setVisible(count == 0);
 }
 
-void HomePage::setConnectionState(bool online)
+void HomePage::setConnectionState(ConnectionStatus status)
 {
-    const QString state = online ? QStringLiteral("online") : QStringLiteral("offline");
+    const QString state = connectionStatusProperty(status);
     m_ui->StatusDot->setProperty("state", state);
     m_ui->StatusDot->style()->unpolish(m_ui->StatusDot);
     m_ui->StatusDot->style()->polish(m_ui->StatusDot);
@@ -174,10 +166,13 @@ void HomePage::setConnectionState(bool online)
     banner->style()->unpolish(banner);
     banner->style()->polish(banner);
 
-    m_ui->StatusTitle->setText(online ? tr("Сервер ответил на последний запрос")
-                                  : tr("Нет связи с сервером"));
-    m_ui->StatusSubtitle->setText(online ? tr("Для загрузки свежих данных нажмите «Обновить»")
-                                     : tr("Проверьте адрес сервера и нажмите «Обновить»"));
+    m_ui->StatusTitle->setText(connectionStatusText(status));
+    if (status == ConnectionStatus::Offline)
+        m_ui->StatusSubtitle->setText(tr("Проверьте адрес сервера в настройках. Связь проверяется автоматически."));
+    else if (status == ConnectionStatus::Online)
+        m_ui->StatusSubtitle->setText(tr("Для загрузки свежих данных нажмите «Обновить»"));
+    else
+        m_ui->StatusSubtitle->setText(tr("Ожидаем ответ сервера склада"));
 }
 
 void HomePage::updateIcons()

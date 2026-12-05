@@ -3,6 +3,10 @@
 #include "mainwindow.h"
 #include "theme.h"
 
+#ifdef SMARTWH_FONT_CHECK
+#include "packagedfontcheck.h"
+#endif
+
 #include <QApplication>
 #include <QIcon>
 #include <QLibraryInfo>
@@ -32,6 +36,11 @@ int main(int argc, char *argv[])
     Theme::installFonts();
     Theme::instance().apply();
     QApplication::setWindowIcon(Theme::instance().logoIcon());
+
+#ifdef SMARTWH_FONT_CHECK
+    if (app.arguments().contains(QStringLiteral("--check-fonts")))
+        return checkPackagedFonts();
+#endif
 
     AppConfig config;
     MainWindow window;

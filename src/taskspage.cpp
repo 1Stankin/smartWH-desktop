@@ -32,9 +32,6 @@ TasksPage::TasksPage(QWidget *parent)
         updateActions();
         emit filterChanged(statusFilterKey());
     });
-    connect(ui.refreshButton, &QPushButton::clicked, this, [this] {
-        emit refreshRequested(statusFilterKey());
-    });
     connect(m_confirm, &QPushButton::clicked, this, [this] {
         const Task task = selectedTask();
         if (!task.id.isEmpty())

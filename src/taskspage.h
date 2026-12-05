@@ -26,7 +26,6 @@ public:
 
 signals:
     void filterChanged(const QString &statusKey);
-    void refreshRequested(const QString &statusKey);
     void confirmRequested(const QString &taskId);
     void deleteRequested(const QString &taskId);
     void cancelRequested(const QString &taskId);

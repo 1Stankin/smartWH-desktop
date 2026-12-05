@@ -101,6 +101,11 @@ endif()
 option(SMARTWH_BUILD_TESTS "Build desktop workflow tests" OFF)
 if(SMARTWH_BUILD_TESTS)
     enable_testing()
+    target_sources(smartWH-desktop PRIVATE tests/packagedfontcheck.cpp)
+    target_include_directories(smartWH-desktop PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    target_compile_definitions(smartWH-desktop PRIVATE SMARTWH_FONT_CHECK)
+    add_test(NAME packagedfontcheck COMMAND smartWH-desktop --check-fonts)
+    set_tests_properties(packagedfontcheck PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
     set(TEST_SOURCES ${PROJECT_SOURCES})
     list(REMOVE_ITEM TEST_SOURCES src/main.cpp)
@@ -111,6 +116,10 @@ if(SMARTWH_BUILD_TESTS)
         Qt${QT_VERSION_MAJOR}::Network
         Qt${QT_VERSION_MAJOR}::Test
     )
+    add_executable(healthmonitor_test tests/healthmonitor_test.cpp src/apiclient.cpp src/appconfig.cpp)
+    target_include_directories(healthmonitor_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(healthmonitor_test PRIVATE Qt${QT_VERSION_MAJOR}::Test Qt${QT_VERSION_MAJOR}::Network)
+    add_test(NAME healthmonitor_test COMMAND healthmonitor_test)
     add_test(NAME operatorworkflowtest COMMAND operatorworkflowtest)
     set_tests_properties(operatorworkflowtest PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

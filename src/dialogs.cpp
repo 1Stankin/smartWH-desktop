@@ -545,7 +545,36 @@ SettingsDialog::SettingsDialog(AppConfig *config, QWidget *parent)
     ui.setupUi(this);
     m_baseUrl = ui.baseUrl;
     m_baseUrl->setText(config->baseUrl());
+    m_importDataset = ui.importDatasetButton;
+    m_exportDataset = ui.exportDatasetButton;
+    m_datasetMessage = ui.datasetMessage;
+    ui.datasetServer->setText(tr("Сервер: %1").arg(config->baseUrl()));
+    connect(m_importDataset, &QPushButton::clicked, this, &SettingsDialog::importDatasetRequested);
+    connect(m_exportDataset, &QPushButton::clicked, this, &SettingsDialog::exportDatasetRequested);
+    connect(m_baseUrl, &QLineEdit::textChanged, this, &SettingsDialog::updateDatasetControls);
+    updateDatasetControls();
     configureButtons(this, ui.buttons, tr("Сохранить"));
+}
+
+void SettingsDialog::setDatasetAction(DatasetAction action, const QString &message)
+{
+    m_datasetAction = action;
+    m_operationMessage = message;
+    updateDatasetControls();
+}
+
+void SettingsDialog::updateDatasetControls()
+{
+    const bool saved = m_baseUrl->text().trimmed() == m_config->baseUrl();
+    const bool idle = m_datasetAction == DatasetAction::Idle;
+    m_baseUrl->setReadOnly(!idle);
+    m_importDataset->setEnabled(idle && saved);
+    m_exportDataset->setEnabled(idle && saved);
+    m_importDataset->setText(m_datasetAction == DatasetAction::Importing ? tr("Загрузка…") : tr("Загрузить датасет…"));
+    m_exportDataset->setText(m_datasetAction == DatasetAction::Exporting ? tr("Выгрузка…") : tr("Выгрузить датасет…"));
+    const QString text = saved ? m_operationMessage : tr("Сначала сохраните адрес сервера.");
+    m_datasetMessage->setText(text);
+    m_datasetMessage->setVisible(!text.isEmpty());
 }
 
 void SettingsDialog::accept()
@@ -560,7 +589,9 @@ void SettingsDialog::accept()
         return;
     }
 
-    m_config->setBaseUrl(baseUrl);
-    m_config->save();
+    if (baseUrl != m_config->baseUrl()) {
+        m_config->setBaseUrl(baseUrl);
+        m_config->save();
+    }
     QDialog::accept();
 }

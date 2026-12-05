@@ -1,6 +1,7 @@
 #include "theme.h"
 
 #include <QApplication>
+#include <QDebug>
 #include <QFile>
 #include <QFontDatabase>
 #include <QPainter>
@@ -41,8 +42,16 @@ void Theme::apply()
     const QString path = isDark() ? QStringLiteral(":/res/dark.qss")
                                   : QStringLiteral(":/res/light.qss");
     QFile file(path);
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text))
-        qApp->setStyleSheet(QString::fromUtf8(file.readAll()));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return;
+    QString stylesheet = QString::fromUtf8(file.readAll());
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Qt 5's stylesheet parser divides numeric weights by eight on its 0–99 scale.
+    stylesheet.replace(QStringLiteral("font-weight: 600;"), QStringLiteral("font-weight: 504;"));
+    stylesheet.replace(QStringLiteral("font-weight: 700;"), QStringLiteral("font-weight: 600;"));
+    stylesheet.replace(QStringLiteral("font-weight: 800;"), QStringLiteral("font-weight: 648;"));
+#endif
+    qApp->setStyleSheet(stylesheet);
 }
 
 QColor Theme::color(Role role) const
@@ -181,17 +190,18 @@ QIcon Theme::lineIcon(int kind, const QColor &ink)
 
 void Theme::installFonts()
 {
-    const int onestId = QFontDatabase::addApplicationFont(
-        QStringLiteral(":/assets/Onest-Regular.ttf"));
-    if (onestId >= 0) {
-        const QStringList families = QFontDatabase::applicationFontFamilies(onestId);
-        if (!families.isEmpty()) {
-            QFont font(families.first());
-            font.setPointSize(10);
-            qApp->setFont(font);
-        }
+    const QStringList faces = {
+        QStringLiteral("Onest-Regular"), QStringLiteral("Onest-SemiBold"),
+        QStringLiteral("Onest-Bold"), QStringLiteral("Onest-ExtraBold"),
+        QStringLiteral("IBMPlexMono-Regular"), QStringLiteral("IBMPlexMono-SemiBold")
+    };
+    for (const QString &face : faces) {
+        const QString path = QStringLiteral(":/assets/%1.ttf").arg(face);
+        const int id = QFontDatabase::addApplicationFont(path);
+        if (id < 0 || QFontDatabase::applicationFontFamilies(id).isEmpty())
+            qWarning() << "Could not register bundled font" << path;
     }
-    QFontDatabase::addApplicationFont(QStringLiteral(":/assets/IBMPlexMono-Regular.ttf"));
+    qApp->setFont(QFont(QStringLiteral("Onest"), 10));
 }
 
 QFont Theme::monoFont()

@@ -81,7 +81,6 @@ signals:
     void placeRequested();
     void moveRequested();
     void pickRequested();
-    void refreshRequested();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

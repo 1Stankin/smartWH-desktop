@@ -16,9 +16,6 @@ public:
     void setEntriesModel(LogTableModel *model);
     void setSummary(int count);
 
-signals:
-    void refreshRequested();
-
 private:
     QTableView *m_entries = nullptr;
     QLabel *m_summary = nullptr;

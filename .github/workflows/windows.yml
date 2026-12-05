@@ -40,7 +40,7 @@ jobs:
       - name: Package and launch installed and portable builds
         if: "!cancelled() && steps.compile.outcome == 'success'"
         shell: pwsh
-        run: ./packaging/windows/package.ps1 -Version $env:RELEASE_VERSION
+        run: ./packaging/windows/package.ps1 -Version $env:RELEASE_VERSION -CheckFonts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-packages
@@ -49,3 +49,8 @@ jobs:
             build/dist/*-portable.zip
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-font-screens
+          path: build/font-screens/**/*.png
+          if-no-files-found: error

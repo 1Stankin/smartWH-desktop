@@ -15,6 +15,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QLabel>
+#include <QDir>
 #include <QListView>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -60,7 +62,9 @@ public:
                 socket->readAll();
                 const QUrl url = QUrl::fromEncoded(request.split(' ').value(1));
                 ++requests[url.path()];
-                if (request.startsWith("POST /dataset/import ")) {
+                if (url.path() == QStringLiteral("/health")) {
+                    reply(socket, QJsonObject{{"ok", true}, {"service", "wms"}});
+                } else if (request.startsWith("POST /dataset/import ")) {
                     uploadedDataset = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
                     if (rejectImport) {
                         reply(socket, QJsonObject{{"code", "invalid_dataset"},
@@ -72,6 +76,13 @@ public:
                     taskVisible = false;
                     reply(socket, QJsonObject{{"ok", true}, {"cells", 1}, {"products", 1},
                                               {"stock_rows", 1}, {"units", 12}, {"reset_token", "new"}});
+                } else if (request.startsWith("GET /dataset/export ")) {
+                    if (holdExport)
+                        pendingExport = socket;
+                    else if (rejectExport)
+                        reply(socket, QJsonObject{{"detail", "Ошибка выгрузки"}}, "503 Service Unavailable");
+                    else
+                        reply(socket, exportedDataset());
                 } else if (url.path() == QStringLiteral("/state")) {
                     if (holdState) {
                         pendingState = socket;
@@ -137,6 +148,19 @@ public:
         reply(socket, QJsonObject{{"suggestions", QJsonArray{cell}}});
     }
 
+    QJsonObject exportedDataset() const
+    {
+        const QJsonObject cell{{"address", "A-1-1"}, {"zone", "A"}, {"row", 1}, {"col", 1}, {"capacity", 50}};
+        const QJsonObject product{{"sku", "SKU-0"}, {"name", "Товар"}, {"barcode", "2000000000015"}};
+        const QJsonObject stock{{"address", "A-1-1"}, {"sku", "SKU-0"}, {"qty", quantity}, {"lot", "Партия 2"}};
+        return {{"cells", QJsonArray{cell}}, {"products", QJsonArray{product}}, {"stock", QJsonArray{stock}}};
+    }
+
+    void completeExport() { reply(pendingExport, exportedDataset()); }
+
+    QPointer<QTcpSocket> pendingExport;
+    bool holdExport = false;
+    bool rejectExport = false;
     bool rejectImport = false;
     bool holdState = false;
     int quantity = 7;
@@ -160,6 +184,15 @@ private:
         socket->disconnectFromHost();
     }
 };
+
+SettingsDialog *openSettings(MainWindow &window)
+{
+    auto *button = window.findChild<QPushButton *>(QStringLiteral("settingsButton"));
+    if (!button)
+        return nullptr;
+    button->click();
+    return qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
+}
 
 } // namespace
 
@@ -501,6 +534,31 @@ private slots:
         QVERIFY(!remove->isEnabled());
     }
 
+    void unsavedServerDisablesDatasetActions()
+    {
+        AppConfig config;
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("importDatasetButton")));
+        QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("exportDatasetButton")));
+        auto *settings = openSettings(window);
+        QVERIFY(settings);
+        auto *address = settings->findChild<QLineEdit *>(QStringLiteral("baseUrl"));
+        auto *importButton = settings->findChild<QPushButton *>(QStringLiteral("importDatasetButton"));
+        auto *exportButton = settings->findChild<QPushButton *>(QStringLiteral("exportDatasetButton"));
+        auto *target = settings->findChild<QLabel *>(QStringLiteral("datasetServer"));
+        auto *hint = settings->findChild<QLabel *>(QStringLiteral("datasetMessage"));
+        QVERIFY(address && importButton && exportButton && target && hint);
+        QVERIFY(target->text().contains(config.baseUrl()));
+        address->setText(config.baseUrl() + QStringLiteral("/new"));
+        QVERIFY(!importButton->isEnabled() && !exportButton->isEnabled());
+        QVERIFY(hint->isVisible() && hint->text().contains(QStringLiteral("сохраните")));
+        address->setText(config.baseUrl());
+        QVERIFY(importButton->isEnabled() && exportButton->isEnabled());
+        QVERIFY(!hint->isVisible());
+    }
+
     void importFromOneCsvReplacesWarehouseOnlyAfterConfirmation()
     {
         QTemporaryDir directory;
@@ -525,7 +583,9 @@ private slots:
         MainController controller(&config, &window);
         window.show();
         controller.start();
-        auto *importButton = window.findChild<QPushButton *>(QStringLiteral("importDatasetButton"));
+        auto *settings = openSettings(window);
+        QVERIFY(settings);
+        auto *importButton = settings->findChild<QPushButton *>(QStringLiteral("importDatasetButton"));
         auto *products = window.findChild<QTableView *>(QStringLiteral("ProductsTable"));
         auto *tasks = window.findChild<QTableView *>(QStringLiteral("TasksTable"));
         QVERIFY(importButton && products && tasks);
@@ -569,6 +629,7 @@ private slots:
             importButton->click();
             QVERIFY2(fileChosen, "The file chooser was not shown.");
             QVERIFY2(confirmationSeen, qPrintable(dialogMessage));
+            QVERIFY(dialogMessage.contains(server.url()));
             if (!approve) {
                 QCOMPARE(server.requests.value("/dataset/import"), 0);
                 QCOMPARE(tasks->model()->rowCount(), 1);
@@ -584,6 +645,111 @@ private slots:
             QCOMPARE(csv.value(it.key()).toString(), it.value());
         for (const auto &endpoint : {"state", "products", "tasks", "log"})
             QVERIFY(server.requests.value(QStringLiteral("/") + endpoint) >= 2);
+    }
+
+    void exportFromSettings_data()
+    {
+        QTest::addColumn<bool>("cancel");
+        QTest::addColumn<bool>("serverError");
+        QTest::newRow("cancel") << true << false;
+        QTest::newRow("save-json") << false << false;
+        QTest::newRow("failed-overwrite") << false << true;
+    }
+
+    void exportFromSettings()
+    {
+        QFETCH(bool, cancel);
+        QFETCH(bool, serverError);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("склад.json"));
+        const QByteArray original("previous file");
+        if (serverError) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(original), qint64(original.size()));
+        }
+
+        WarehouseServer server;
+        server.rejectExport = serverError;
+        server.holdExport = !cancel && !serverError;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+        auto *settings = openSettings(window);
+        QVERIFY(settings);
+        auto *button = settings->findChild<QPushButton *>(QStringLiteral("exportDatasetButton"));
+        QVERIFY(button);
+        QTRY_VERIFY(button->isEnabled());
+
+        bool chooserSeen = false;
+        bool warningSeen = false;
+        QTimer dialogs;
+        connect(&dialogs, &QTimer::timeout, &window, [&] {
+            auto *modal = QApplication::activeModalWidget();
+            if (auto *picker = qobject_cast<QFileDialog *>(modal)) {
+                if (chooserSeen)
+                    return;
+                chooserSeen = picker->objectName() == QStringLiteral("datasetExportDialog")
+                             && picker->acceptMode() == QFileDialog::AcceptSave;
+                if (cancel || !chooserSeen) {
+                    picker->reject();
+                    return;
+                }
+                // Exercise replacing a chosen file without automating Qt's own overwrite prompt.
+                picker->setOption(QFileDialog::DontConfirmOverwrite);
+                auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
+                if (!name) {
+                    picker->reject();
+                    return;
+                }
+                name->setText(path);
+                QMetaObject::invokeMethod(picker, "accept", Qt::QueuedConnection);
+            } else if (auto *message = qobject_cast<QMessageBox *>(modal)) {
+                warningSeen = true;
+                message->accept();
+            }
+        });
+        QTimer::singleShot(5000, &dialogs, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->reject();
+        });
+        dialogs.start(20);
+        button->click();
+        QVERIFY(chooserSeen);
+        const QString endpoint = QStringLiteral("/dataset/export");
+        if (cancel) {
+            QCOMPARE(server.requests.value(endpoint), 0);
+            QVERIFY(!QFile::exists(path));
+            return;
+        }
+        QTRY_COMPARE(server.requests.value(endpoint), 1);
+        if (serverError) {
+            QTRY_VERIFY(warningSeen);
+        } else {
+            QTRY_VERIFY(server.pendingExport);
+            QVERIFY(!button->isEnabled());
+            settings->reject();
+            settings = openSettings(window);
+            QVERIFY(settings);
+            button = settings->findChild<QPushButton *>(QStringLiteral("exportDatasetButton"));
+            QVERIFY(button && !button->isEnabled());
+            server.completeExport();
+            QTRY_VERIFY(QFile::exists(path));
+            auto *result = settings->findChild<QLabel *>(QStringLiteral("datasetMessage"));
+            QVERIFY(result && result->text().contains(QDir::toNativeSeparators(path)));
+        }
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        if (serverError)
+            QCOMPARE(file.readAll(), original);
+        else
+            QCOMPARE(QJsonDocument::fromJson(file.readAll()).object(), server.exportedDataset());
+        QVERIFY(button->isEnabled());
     }
 
     void rejectedImportReportsServerErrorAndAllowsRetry()
@@ -649,6 +815,45 @@ private slots:
         QCOMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("12 шт."));
     }
 
+    void refreshTargetsActivePage_data()
+    {
+        QTest::addColumn<int>("pageIndex");
+        QTest::addColumn<QStringList>("refreshed");
+        QTest::newRow("products") << 1 << QStringList{"/state", "/products"};
+        QTest::newRow("map") << 2 << QStringList{"/state"};
+        QTest::newRow("tasks") << 3 << QStringList{"/tasks"};
+        QTest::newRow("journal") << 4 << QStringList{"/log"};
+    }
+
+    void refreshTargetsActivePage()
+    {
+        QFETCH(int, pageIndex);
+        QFETCH(QStringList, refreshed);
+        WarehouseServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+        const auto *products = window.findChild<QTableView *>(QStringLiteral("ProductsTable"));
+        QVERIFY(products);
+        QTRY_COMPARE(products->model()->rowCount(), 1);
+        QTRY_COMPARE(server.requests.size(), 5);
+        auto *bar = window.findChild<QWidget *>(QStringLiteral("TopBar"));
+        QVERIFY(bar);
+        auto *button = bar->findChild<QPushButton *>(QStringLiteral("refreshPageButton"));
+        QVERIFY(button);
+        window.setCurrentPage(pageIndex);
+        QVERIFY(button->isVisible());
+        button->click();
+        for (const QString &path : refreshed)
+            QTRY_COMPARE(server.requests.value(path), 2);
+        for (const auto &path : {"/state", "/products", "/tasks", "/log"})
+            QCOMPARE(server.requests.value(path), refreshed.contains(path) ? 2 : 1);
+    }
+
     void refreshIsOnDemandAndUpdatesAfterConfirmation()
     {
         WarehouseServer server;
@@ -662,19 +867,20 @@ private slots:
         controller.start();
 
         auto *products = window.findChild<QTableView *>(QStringLiteral("ProductsTable"));
-        auto *refresh = window.findChild<QPushButton *>(QStringLiteral("refreshAllButton"));
+        auto *refresh = window.findChild<QPushButton *>(QStringLiteral("refreshPageButton"));
         auto *tasks = controller.findChild<TaskService *>();
         QVERIFY(products);
         QVERIFY(refresh);
         QVERIFY(tasks);
         QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("7 шт."));
-        QTRY_COMPARE(server.requests.size(), 4);
+        QTRY_COMPARE(server.requests.size(), 5);
         const auto initialRequests = server.requests;
 
         for (int page : {1, 2, 3, 4, 0})
             window.setCurrentPage(page);
         QTest::qWait(11000);
-        QCOMPARE(server.requests, initialRequests);
+        for (const auto &path : {"/state", "/products", "/tasks", "/log"})
+            QCOMPARE(server.requests.value(path), initialRequests.value(path));
 
         server.holdState = true;
         refresh->click();

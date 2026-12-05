@@ -90,11 +90,23 @@ class SettingsDialog : public QDialog
 
 public:
     explicit SettingsDialog(AppConfig *config, QWidget *parent = nullptr);
+    void setDatasetAction(DatasetAction action, const QString &message = {});
+
+signals:
+    void importDatasetRequested();
+    void exportDatasetRequested();
 
 protected:
     void accept() override;
 
 private:
+    void updateDatasetControls();
+
+    DatasetAction m_datasetAction = DatasetAction::Idle;
+    QString m_operationMessage;
+    QPushButton *m_importDataset = nullptr;
+    QPushButton *m_exportDataset = nullptr;
+    QLabel *m_datasetMessage = nullptr;
     AppConfig *m_config = nullptr;
     QLineEdit *m_baseUrl = nullptr;
 };

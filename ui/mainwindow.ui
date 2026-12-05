@@ -116,6 +116,13 @@
            </spacer>
           </item>
           <item>
+           <widget class="QPushButton" name="refreshPageButton">
+            <property name="text"><string>Обновить</string></property>
+            <property name="toolTip"><string>Обновить данные открытой страницы</string></property>
+            <property name="variant" stdset="0"><string notr="true">secondary</string></property>
+           </widget>
+          </item>
+          <item>
            <widget class="QFrame" name="ConnectionPill">
             <property name="sizePolicy"><sizepolicy hsizetype="Fixed" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
             <property name="minimumSize"><size><width>160</width><height>40</height></size></property>
@@ -146,7 +153,7 @@
                <item>
                 <widget class="QLabel" name="ConnectionText">
                  <property name="sizePolicy"><sizepolicy hsizetype="Preferred" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
-                 <property name="text"><string>Подключение…</string></property>
+                 <property name="text"><string>Проверяем связь…</string></property>
                 </widget>
                </item>
               </layout>

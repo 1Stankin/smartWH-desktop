@@ -7,6 +7,14 @@
         <file>assets/BG_Tile.png</file>
         <file>assets/Onest-Regular.ttf</file>
         <file>assets/IBMPlexMono-Regular.ttf</file>
+        <file>assets/Onest-SemiBold.ttf</file>
+        <file>assets/Onest-Bold.ttf</file>
+        <file>assets/Onest-ExtraBold.ttf</file>
+        <file>assets/IBMPlexMono-SemiBold.ttf</file>
+    </qresource>
+    <qresource prefix="/licenses">
+        <file alias="Onest-OFL.txt">packaging/licenses/Onest-OFL.txt</file>
+        <file alias="IBM-Plex-Mono-OFL.txt">packaging/licenses/IBM-Plex-Mono-OFL.txt</file>
     </qresource>
     <qresource prefix="/icons">
         <file alias="LICENSE">assets/tabler/LICENSE</file>

@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QSaveFile>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -72,6 +73,37 @@ void WarehouseService::loadProducts()
     m_products.clear();
     m_productSkus.clear();
     loadProductsPage(generation, 0);
+}
+
+void WarehouseService::exportDataset(const QString &path)
+{
+    const quint64 generation = m_api->serverGeneration();
+    QNetworkReply *reply = m_api->get(QStringLiteral("dataset/export"));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, path, generation] {
+        reply->deleteLater();
+        if (generation != m_api->serverGeneration())
+            return;
+        if (!ApiClient::isSuccess(reply)) {
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            emit datasetExportFailed(status == 404 || status == 405
+                ? tr("Сервер не поддерживает выгрузку датасетов. Проверьте адрес и версию бэкенда.")
+                : ApiClient::errorMessage(reply));
+            return;
+        }
+        const QByteArray payload = reply->readAll();
+        const QJsonObject seed = JsonCodec::objectFromPayload(payload, nullptr, nullptr);
+        if (!seed.value(QStringLiteral("cells")).isArray() || !seed.value(QStringLiteral("products")).isArray()
+            || !seed.value(QStringLiteral("stock")).isArray()) {
+            emit datasetExportFailed(tr("Сервер вернул некорректный датасет."));
+            return;
+        }
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(payload) != payload.size() || !file.commit()) {
+            emit datasetExportFailed(tr("Не удалось сохранить файл «%1». %2").arg(path, file.errorString()));
+            return;
+        }
+        emit datasetExported(path);
+    });
 }
 
 void WarehouseService::importDataset(const QByteArray &body, const QByteArray &contentType)

@@ -47,6 +47,7 @@ MainController::MainController(AppConfig *config, MainWindow *window, QObject *p
 void MainController::start()
 {
     m_serverGeneration = m_api->serverGeneration();
+    m_api->startHealthMonitoring();
     m_window->setServerAddress(m_config->baseUrl());
     m_window->showStatusMessage(tr("Подключение к %1").arg(m_config->baseUrl()), 4000);
     loadAll();
@@ -78,9 +79,9 @@ void MainController::buildUi()
 
 void MainController::connectSignals()
 {
-    connect(m_api, &ApiClient::connectionStateChanged, this, [this](bool online) {
-        m_window->setConnectionState(online);
-        m_homePage->setConnectionState(online);
+    connect(m_api, &ApiClient::connectionStateChanged, this, [this](ConnectionStatus status) {
+        m_window->setConnectionState(status);
+        m_homePage->setConnectionState(status);
     });
     connect(m_window, &MainWindow::settingsRequested,
             this, &MainController::openSettings);
@@ -88,21 +89,41 @@ void MainController::connectSignals()
         m_window->setCurrentPage(1);
         m_productsPage->setSearchQuery(query);
     });
-    connect(m_homePage, &HomePage::refreshRequested, this, &MainController::loadAll);
-    connect(m_homePage, &HomePage::importDatasetRequested, this, &MainController::selectDataset);
+    connect(m_window, &MainWindow::refreshRequested, this, [this](QWidget *page) {
+        if (page == m_homePage) {
+            loadAll();
+        } else if (page == m_productsPage) {
+            m_warehouse->loadState();
+            m_warehouse->loadProducts();
+        } else if (page == m_mapPage) {
+            m_warehouse->loadState();
+            if (!m_productsReady)
+                m_warehouse->loadProducts();
+        } else if (page == m_tasksPage) {
+            m_tasksService->loadTasks();
+        } else if (page == m_journalPage) {
+            m_logService->loadLog();
+        }
+    });
     connect(m_warehouse, &WarehouseService::datasetImported, this,
             [this](int cells, int products, int stockRows, int units) {
-                m_homePage->setImportBusy(false);
                 m_api->invalidateWarehouseRequests();
                 m_serverGeneration = m_api->serverGeneration();
                 clearWarehouse();
                 loadAll();
-                m_window->showStatusMessage(tr("Датасет загружен. Ячеек: %1, товаров: %2, строк остатков: %3, единиц: %4.")
-                                                .arg(cells).arg(products).arg(stockRows).arg(units), 12000);
+                setDatasetAction(DatasetAction::Idle, tr("Датасет загружен. Ячеек: %1, товаров: %2, строк остатков: %3, единиц: %4.")
+                                     .arg(cells).arg(products).arg(stockRows).arg(units));
             });
     connect(m_warehouse, &WarehouseService::datasetImportFailed, this, [this](const QString &message) {
-        m_homePage->setImportBusy(false);
+        setDatasetAction(DatasetAction::Idle);
         showOperationError(tr("Ошибка загрузки датасета"), message);
+    });
+    connect(m_warehouse, &WarehouseService::datasetExported, this, [this](const QString &path) {
+        setDatasetAction(DatasetAction::Idle, tr("Датасет сохранён в %1").arg(QDir::toNativeSeparators(path)));
+    });
+    connect(m_warehouse, &WarehouseService::datasetExportFailed, this, [this](const QString &message) {
+        setDatasetAction(DatasetAction::Idle);
+        showOperationError(tr("Ошибка выгрузки датасета"), message);
     });
     connect(m_homePage, &HomePage::journalRequested, this, [this] {
         m_window->setCurrentPage(4);
@@ -110,8 +131,6 @@ void MainController::connectSignals()
 
     connect(m_productsPage, &ProductsPage::searchChanged,
             this, &MainController::applyProductFilter);
-    connect(m_productsPage, &ProductsPage::refreshRequested,
-            this, &MainController::refreshProducts);
     connect(m_productsPage, &ProductsPage::productSelectionChanged, this,
             [this](const QString &sku) {
                 m_selectedProductSku = sku;
@@ -154,11 +173,6 @@ void MainController::connectSignals()
         openTaskDialog(preset, available);
     });
 
-    connect(m_mapPage, &MapPage::refreshRequested, this, [this] {
-        m_warehouse->loadState();
-        if (!m_productsReady)
-            m_warehouse->loadProducts();
-    });
     connect(m_mapPage, &MapPage::cellSelected, this, [this](const QString &address) {
         m_selectedCell = m_mapModel->cellByAddress(address);
         m_mapPage->setSelectedCell(m_selectedCell);
@@ -205,19 +219,12 @@ void MainController::connectSignals()
         m_taskFilter = key;
         applyTaskFilter();
     });
-    connect(m_tasksPage, &TasksPage::refreshRequested, this, [this](const QString &key) {
-        m_taskFilter = key;
-        m_tasksService->loadTasks();
-    });
     connect(m_tasksPage, &TasksPage::confirmRequested,
             this, &MainController::openConfirmDialog);
     connect(m_tasksPage, &TasksPage::deleteRequested,
             this, &MainController::deleteTask);
     connect(m_tasksPage, &TasksPage::cancelRequested,
             this, &MainController::cancelTask);
-    connect(m_journalPage, &JournalPage::refreshRequested, this, [this] {
-        m_logService->loadLog();
-    });
 
     connect(m_warehouse, &WarehouseService::stateLoaded, this, [this](const WarehouseMap &map) {
         m_stateReady = true;
@@ -332,9 +339,7 @@ void MainController::connectSignals()
     connect(m_config, &AppConfig::changed, this, [this] {
         if (m_serverGeneration != m_api->serverGeneration()) {
             m_serverGeneration = m_api->serverGeneration();
-            m_homePage->setImportBusy(false);
-            m_window->setConnectionState(false);
-            m_homePage->setConnectionState(false);
+            setDatasetAction(DatasetAction::Idle);
             clearWarehouse();
         }
         m_lastError.clear();
@@ -384,10 +389,19 @@ void MainController::clearWarehouse()
     updateHomeMetrics();
 }
 
+void MainController::setDatasetAction(DatasetAction action, const QString &message)
+{
+    m_datasetAction = action;
+    if (m_settingsDialog)
+        m_settingsDialog->setDatasetAction(action, message);
+    if (!message.isEmpty())
+        m_window->showStatusMessage(message, 12000);
+}
+
 void MainController::selectDataset()
 {
     const quint64 generation = m_api->serverGeneration();
-    QFileDialog picker(m_window, tr("Выберите датасет или один из CSV-файлов набора"));
+    QFileDialog picker(m_settingsDialog, tr("Выберите датасет или один из CSV-файлов набора"));
     picker.setObjectName(QStringLiteral("datasetFileDialog"));
     picker.setFileMode(QFileDialog::ExistingFile);
     picker.setNameFilter(tr("Датасеты (*.json *.zip locations.csv products.csv inventory_initial.csv)"));
@@ -409,7 +423,7 @@ void MainController::selectDataset()
         ? QDir::toNativeSeparators(selected.absoluteFilePath()) : selected.fileName();
     QMessageBox confirm(QMessageBox::Question, tr("Загрузка датасета"),
                         tr("Загрузить набор «%1»?").arg(label),
-                        QMessageBox::Yes | QMessageBox::Cancel, m_window);
+                        QMessageBox::Yes | QMessageBox::Cancel, m_settingsDialog);
     confirm.setObjectName(QStringLiteral("datasetImportConfirmation"));
     confirm.setTextFormat(Qt::PlainText);
     confirm.setInformativeText(tr("На сервере %1 ячейки, товары и остатки будут заменены. "
@@ -419,14 +433,27 @@ void MainController::selectDataset()
     confirm.button(QMessageBox::Cancel)->setText(tr("Отмена"));
     if (confirm.exec() != QMessageBox::Yes || generation != m_api->serverGeneration())
         return;
-    m_homePage->setImportBusy(true);
+    setDatasetAction(DatasetAction::Importing);
     m_warehouse->importDataset(file->payload, file->contentType);
 }
 
-void MainController::refreshProducts()
+void MainController::exportDataset()
 {
-    m_warehouse->loadState();
-    m_warehouse->loadProducts();
+    const quint64 generation = m_api->serverGeneration();
+    QFileDialog picker(m_settingsDialog, tr("Сохранить датасет"));
+    picker.setObjectName(QStringLiteral("datasetExportDialog"));
+    picker.setAcceptMode(QFileDialog::AcceptSave);
+    picker.setNameFilter(tr("Датасет JSON (*.json)"));
+    picker.setDefaultSuffix(QStringLiteral("json"));
+    picker.selectFile(QStringLiteral("smartwh-dataset.json"));
+    if (picker.exec() != QDialog::Accepted || generation != m_api->serverGeneration())
+        return;
+
+    const QString path = picker.selectedFiles().value(0);
+    if (path.isEmpty())
+        return;
+    setDatasetAction(DatasetAction::Exporting);
+    m_warehouse->exportDataset(path);
 }
 
 void MainController::applyProductFilter(const QString &query)
@@ -710,8 +737,15 @@ void MainController::openConfirmDialog(const QString &taskId)
 
 void MainController::openSettings()
 {
-    SettingsDialog dialog(m_config, m_window);
-    dialog.exec();
+    if (m_settingsDialog && m_settingsDialog->isVisible())
+        return;
+    auto *dialog = new SettingsDialog(m_config, m_window);
+    m_settingsDialog = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setDatasetAction(m_datasetAction);
+    connect(dialog, &SettingsDialog::importDatasetRequested, this, &MainController::selectDataset);
+    connect(dialog, &SettingsDialog::exportDatasetRequested, this, &MainController::exportDataset);
+    dialog->open();
 }
 
 void MainController::showError(const QString &title, const QString &message)
@@ -728,5 +762,5 @@ void MainController::showError(const QString &title, const QString &message)
 void MainController::showOperationError(const QString &title, const QString &message)
 {
     m_window->showStatusMessage(QStringLiteral("%1: %2").arg(title, message), 10000);
-    QMessageBox::warning(m_window, title, message);
+    QMessageBox::warning(m_settingsDialog && m_settingsDialog->isVisible() ? static_cast<QWidget *>(m_settingsDialog.data()) : m_window, title, message);
 }

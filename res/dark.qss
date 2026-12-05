@@ -1,7 +1,7 @@
 QWidget {
     background-color: #1E1E1E;
     color: #EAEAEA;
-    font-family: "Onest", "Segoe UI", "Noto Sans", sans-serif;
+    font-family: "Onest";
     font-size: 13px;
 }
 
@@ -196,7 +196,7 @@ QLabel[styleRole="Muted"] {
 
 QLabel#CellCode {
     color: #EAEAEA;
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "IBM Plex Mono";
     font-size: 24px;
     font-weight: 600;
 }
@@ -494,7 +494,7 @@ QLabel[styleRole="MetricCaption"] {
 QLabel#MetricValue,
 QLabel[styleRole="MetricValue"] {
     color: #EAEAEA;
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "IBM Plex Mono";
     font-size: 21px;
     font-weight: 600;
 }
@@ -509,7 +509,7 @@ QTableWidget#RecentTable {
 
 QLineEdit#CodeInput,
 QLineEdit[styleRole="CodeInput"] {
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "IBM Plex Mono";
 }
 
 QLineEdit:read-only {

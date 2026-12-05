@@ -1,5 +1,7 @@
 #pragma once
 
+#include "connectionstatus.h"
+
 #include <QMainWindow>
 
 class QFrame;
@@ -21,10 +23,11 @@ public:
     void addPage(const QString &title, QWidget *page);
     void setCurrentPage(int index);
     void setServerAddress(const QString &address);
-    void setConnectionState(bool online);
+    void setConnectionState(ConnectionStatus status);
     void showStatusMessage(const QString &message, int timeout = 5000);
 
 signals:
+    void refreshRequested(QWidget *page);
     void settingsRequested();
     void globalSearchRequested(const QString &query);
     void currentPageChanged(int index);

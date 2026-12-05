@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^v?\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$')]
-    [string] $Version
+    [string] $Version,
+    [switch] $CheckFonts
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -51,6 +52,20 @@ $env:PATH = "$env:SystemRoot/system32;$env:SystemRoot"
 Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH, Env:QT_ROOT_DIR, Env:QTDIR -ErrorAction SilentlyContinue
 $env:QT_QPA_PLATFORM = 'windows'
 foreach ($folder in @($portable, $installed)) {
+    if ($CheckFonts) {
+        foreach ($scale in @('1', '1.5')) {
+            $env:QT_SCALE_FACTOR = $scale
+            $screens = New-Item "$root/build/font-screens/$(Split-Path $folder -Leaf)-$scale" -ItemType Directory -Force
+            $env:SMARTWH_FONT_SCREENSHOT_DIR = $screens.FullName
+            $probe = Start-Process "$folder/smartWH-desktop.exe" -ArgumentList '--check-fonts' -WorkingDirectory $folder -PassThru
+            if (!$probe.WaitForExit(30000)) {
+                $probe.Kill()
+                throw "Font check timed out for $folder at scale $scale"
+            }
+            if ($probe.ExitCode -ne 0) { throw "Font check failed for $folder at scale $scale (exit $($probe.ExitCode))" }
+        }
+        Remove-Item Env:SMARTWH_FONT_SCREENSHOT_DIR, Env:QT_SCALE_FACTOR
+    }
     $app = Start-Process "$folder/smartWH-desktop.exe" -WorkingDirectory $folder -PassThru
     try {
         $deadline = (Get-Date).AddSeconds(30)

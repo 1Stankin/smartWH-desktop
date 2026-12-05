@@ -5,6 +5,8 @@
 #include <QString>
 #include <QVariant>
 
+enum class DatasetAction { Idle, Importing, Exporting };
+
 namespace ModelRoles {
 enum Role {
     IdRole = Qt::UserRole + 1,

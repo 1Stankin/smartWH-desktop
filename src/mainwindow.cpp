@@ -70,6 +70,10 @@ MainWindow::MainWindow(QWidget *parent)
     m_brandTitle = ui.BrandTitle;
 
     statusBar()->showMessage(tr("Готово"));
+    connect(ui.refreshPageButton, &QPushButton::clicked, this, [this] {
+        if (auto *scroll = qobject_cast<QScrollArea *>(m_stack->currentWidget()))
+            emit refreshRequested(scroll->widget());
+    });
     connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
     connect(m_sidebarToggle, &QPushButton::clicked, this, [this] {
         m_sidebarManuallySet = true;
@@ -179,13 +183,13 @@ void MainWindow::setServerAddress(const QString &address)
     m_connection->setToolTip(address);
 }
 
-void MainWindow::setConnectionState(bool online)
+void MainWindow::setConnectionState(ConnectionStatus status)
 {
-    const QString state = online ? QStringLiteral("online") : QStringLiteral("offline");
+    const QString state = connectionStatusProperty(status);
     if (m_connection->property("state").toString() == state)
         return;
 
-    m_connectionText->setText(online ? tr("Сервер доступен") : tr("Нет связи"));
+    m_connectionText->setText(connectionStatusText(status));
     m_connection->setProperty("state", state);
     auto widgets = m_connection->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
     widgets.prepend(m_connection);

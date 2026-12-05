@@ -19,11 +19,14 @@ public:
 
     void loadState(RefreshMode mode = RefreshMode::Normal);
     void loadProducts();
+    void exportDataset(const QString &path);
     void importDataset(const QByteArray &body, const QByteArray &contentType);
 
 signals:
     void stateLoaded(const WarehouseMap &map);
     void productsLoaded(const QList<Product> &products);
+    void datasetExported(const QString &path);
+    void datasetExportFailed(const QString &message);
     void datasetImported(int cells, int products, int stockRows, int units);
     void datasetImportFailed(const QString &message);
     void requestFailed(const QString &title, const QString &message);

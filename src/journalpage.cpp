@@ -4,7 +4,6 @@
 
 #include <QHeaderView>
 #include <QLabel>
-#include <QPushButton>
 #include <QTableView>
 
 JournalPage::JournalPage(QWidget *parent)
@@ -15,8 +14,6 @@ JournalPage::JournalPage(QWidget *parent)
     m_entries = ui.JournalTable;
     m_summary = ui.entryCount;
     m_entries->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-
-    connect(ui.refreshButton, &QPushButton::clicked, this, &JournalPage::refreshRequested);
 }
 
 void JournalPage::setEntriesModel(LogTableModel *model)

@@ -71,16 +71,6 @@
        </property>
       </spacer>
      </item>
-     <item>
-      <widget class="QPushButton" name="refreshButton">
-       <property name="text">
-        <string>Обновить</string>
-       </property>
-       <property name="variant" stdset="0">
-        <string notr="true">secondary</string>
-       </property>
-      </widget>
-     </item>
     </layout>
    </item>
    <item>

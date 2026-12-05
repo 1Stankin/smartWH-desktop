@@ -443,7 +443,6 @@ MapPage::MapPage(QWidget *parent)
 {
     m_ui->setupUi(this);
 
-    connect(m_ui->refreshButton, &QPushButton::clicked, this, &MapPage::refreshRequested);
     connect(m_ui->placeButton, &QPushButton::clicked, this, &MapPage::placeRequested);
     connect(m_ui->moveButton, &QPushButton::clicked, this, &MapPage::moveRequested);
     connect(m_ui->pickButton, &QPushButton::clicked, this, &MapPage::pickRequested);
@@ -524,7 +523,6 @@ void MapPage::setSummary(int cells, int occupied)
 
 void MapPage::setBusy(bool busy)
 {
-    m_ui->refreshButton->setEnabled(!busy);
     m_ui->warehouseMap->setEnabled(!busy);
     m_ui->addressSearch->setEnabled(!busy);
     m_ui->findAddressButton->setEnabled(!busy);

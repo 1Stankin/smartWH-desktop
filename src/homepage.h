@@ -1,5 +1,7 @@
 #pragma once
 
+#include "connectionstatus.h"
+
 #include "types.h"
 
 #include <QPixmap>
@@ -37,12 +39,9 @@ public:
     void setMetrics(int products, int cells, int occupied, int newTasks, int operations,
                     int units, int capacity);
     void setRecentOperations(const QList<LogEntry> &entries);
-    void setConnectionState(bool online);
-    void setImportBusy(bool busy);
+    void setConnectionState(ConnectionStatus status);
 
 signals:
-    void refreshRequested();
-    void importDatasetRequested();
     void journalRequested();
 
 protected:
