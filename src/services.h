@@ -1,0 +1,70 @@
+#pragma once
+
+#include "types.h"
+
+#include <QObject>
+
+class ApiClient;
+
+class WarehouseService : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit WarehouseService(ApiClient *api, QObject *parent = nullptr);
+
+    void loadState();
+    void searchProducts(const QString &query = QString());
+
+signals:
+    void stateLoaded(const WarehouseMap &map);
+    void productsLoaded(const QList<Product> &products);
+    void requestFailed(const QString &title, const QString &message);
+
+private:
+    ApiClient *m_api = nullptr;
+    bool m_stateLoading = false;
+    quint64 m_productsRequest = 0;
+};
+
+class TaskService : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit TaskService(ApiClient *api, QObject *parent = nullptr);
+
+    void loadTasks(const QString &statusKey = QString());
+    void createTask(const TaskDraft &draft);
+    void confirmTask(const QString &taskId, const QString &scannedCode, int actualQuantity);
+
+signals:
+    void tasksLoaded(const QList<Task> &tasks);
+    void taskCreated(const Task &task);
+    void taskConfirmed(const QString &taskId, int moved, bool alreadyDone,
+                       const QString &message);
+    void requestFailed(const QString &title, const QString &message);
+    void operationFailed(const QString &title, const QString &message);
+
+private:
+    ApiClient *m_api = nullptr;
+    bool m_tasksLoading = false;
+};
+
+class LogService : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit LogService(ApiClient *api, QObject *parent = nullptr);
+
+    void loadLog(int limit = 100);
+
+signals:
+    void logLoaded(const QList<LogEntry> &entries);
+    void requestFailed(const QString &title, const QString &message);
+
+private:
+    ApiClient *m_api = nullptr;
+    bool m_logLoading = false;
+};

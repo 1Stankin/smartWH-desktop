@@ -1,0 +1,451 @@
+#include "maincontroller.h"
+#include "apiclient.h"
+#include "appconfig.h"
+#include "dialogs.h"
+#include "domain.h"
+#include "homepage.h"
+#include "journalpage.h"
+#include "mainwindow.h"
+#include "mappage.h"
+#include "models.h"
+#include "productspage.h"
+#include "services.h"
+#include "taskspage.h"
+
+#include <QDialog>
+#include <QMessageBox>
+#include <QTimer>
+
+MainController::MainController(AppConfig *config, MainWindow *window, QObject *parent)
+    : QObject(parent)
+    , m_config(config)
+    , m_window(window)
+{
+    m_api = new ApiClient(config, this);
+    m_warehouse = new WarehouseService(m_api, this);
+    m_tasksService = new TaskService(m_api, this);
+    m_logService = new LogService(m_api, this);
+
+    m_productModel = new ProductTableModel(this);
+    m_stockModel = new StockTableModel(this);
+    m_taskModel = new TaskTableModel(this);
+    m_logModel = new LogTableModel(this);
+    m_mapModel = new WarehouseMapModel(this);
+
+    buildUi();
+    connectSignals();
+
+    m_stateTimer = new QTimer(this);
+    m_stateTimer->setInterval(2000);
+    connect(m_stateTimer, &QTimer::timeout, m_warehouse, &WarehouseService::loadState);
+
+    m_taskTimer = new QTimer(this);
+    m_taskTimer->setInterval(2500);
+    connect(m_taskTimer, &QTimer::timeout, this, [this] {
+        m_tasksService->loadTasks();
+    });
+
+    m_logTimer = new QTimer(this);
+    m_logTimer->setInterval(5000);
+    connect(m_logTimer, &QTimer::timeout, this, [this] {
+        m_logService->loadLog();
+    });
+}
+
+void MainController::start()
+{
+    m_window->setServerAddress(m_config->baseUrl());
+    m_window->showStatusMessage(tr("Подключение к %1").arg(m_config->baseUrl()), 4000);
+    loadAll();
+    startPolling();
+}
+
+void MainController::buildUi()
+{
+    m_homePage = new HomePage;
+
+    m_productsPage = new ProductsPage;
+    m_productsPage->setProductsModel(m_productModel);
+    m_productsPage->setStockModel(m_stockModel);
+
+    m_mapPage = new MapPage;
+    m_mapPage->setMapModel(m_mapModel);
+
+    m_tasksPage = new TasksPage;
+    m_tasksPage->setTasksModel(m_taskModel);
+
+    m_journalPage = new JournalPage;
+    m_journalPage->setEntriesModel(m_logModel);
+
+    m_window->addPage(tr("Главная"), m_homePage);
+    m_window->addPage(tr("Товары"), m_productsPage);
+    m_window->addPage(tr("Карта склада"), m_mapPage);
+    m_window->addPage(tr("Задания"), m_tasksPage);
+    m_window->addPage(tr("Журнал"), m_journalPage);
+}
+
+void MainController::connectSignals()
+{
+    connect(m_api, &ApiClient::connectionStateChanged, this, [this](bool online) {
+        m_window->setConnectionState(online);
+        m_homePage->setConnectionState(online);
+    });
+    connect(m_window, &MainWindow::settingsRequested,
+            this, &MainController::openSettings);
+    connect(m_window, &MainWindow::globalSearchRequested, this, [this](const QString &query) {
+        m_window->setCurrentPage(1);
+        m_productsPage->setSearchQuery(query);
+    });
+    connect(m_homePage, &HomePage::productsRequested, this, [this] {
+        m_window->setCurrentPage(1);
+    });
+    connect(m_homePage, &HomePage::mapRequested, this, [this] {
+        m_window->setCurrentPage(2);
+    });
+    connect(m_homePage, &HomePage::tasksRequested, this, [this] {
+        m_window->setCurrentPage(3);
+    });
+    connect(m_homePage, &HomePage::journalRequested, this, [this] {
+        m_window->setCurrentPage(4);
+    });
+
+    connect(m_productsPage, &ProductsPage::searchChanged,
+            this, &MainController::applyProductFilter);
+    connect(m_productsPage, &ProductsPage::refreshRequested,
+            this, &MainController::refreshProducts);
+    connect(m_productsPage, &ProductsPage::productSelectionChanged, this,
+            [this](const QString &sku) {
+                m_selectedProductSku = sku;
+                m_selectedStockAddress.clear();
+                m_productsPage->clearStockSelection();
+                updateStockForProduct(sku);
+            });
+    connect(m_productsPage, &ProductsPage::stockSelectionChanged, this,
+            [this](const QString &address) {
+                m_selectedStockAddress = address;
+            });
+    connect(m_productsPage, &ProductsPage::placeRequested, this, [this] {
+        TaskDraft preset;
+        preset.type = TaskType::Place;
+        preset.sku = m_selectedProductSku;
+        openTaskDialog(preset);
+    });
+    connect(m_productsPage, &ProductsPage::pickRequested, this, [this] {
+        if (m_selectedProductSku.isEmpty() || m_selectedStockAddress.isEmpty())
+            return;
+        TaskDraft preset;
+        preset.type = TaskType::Pick;
+        preset.sku = m_selectedProductSku;
+        preset.fromAddress = m_selectedStockAddress;
+        openTaskDialog(preset);
+    });
+
+    connect(m_mapPage, &MapPage::refreshRequested, m_warehouse, &WarehouseService::loadState);
+    connect(m_mapPage, &MapPage::cellSelected, this, [this](const QString &address) {
+        m_selectedCell = m_mapModel->cellByAddress(address);
+        m_mapPage->setSelectedCell(m_selectedCell);
+    });
+    connect(m_mapPage, &MapPage::placeRequested, this, [this] {
+        if (!m_selectedCell.isValid())
+            return;
+        TaskDraft preset;
+        preset.type = TaskType::Place;
+        preset.sku = m_selectedProductSku;
+        preset.toAddress = m_selectedCell.address;
+        openTaskDialog(preset);
+    });
+    connect(m_mapPage, &MapPage::pickRequested, this, [this] {
+        if (!m_selectedCell.isValid())
+            return;
+        TaskDraft preset;
+        preset.type = TaskType::Pick;
+        preset.sku = m_selectedProductSku;
+        if (preset.sku.isEmpty() && !m_selectedCell.rows.isEmpty())
+            preset.sku = m_selectedCell.rows.first().sku;
+        preset.fromAddress = m_selectedCell.address;
+        openTaskDialog(preset);
+    });
+
+    connect(m_tasksPage, &TasksPage::filterChanged, this, [this](const QString &key) {
+        m_taskFilter = key;
+        applyTaskFilter();
+    });
+    connect(m_tasksPage, &TasksPage::refreshRequested, this, [this](const QString &key) {
+        m_taskFilter = key;
+        m_tasksService->loadTasks();
+    });
+    connect(m_tasksPage, &TasksPage::confirmRequested,
+            this, &MainController::openConfirmDialog);
+    connect(m_journalPage, &JournalPage::refreshRequested,
+            this, &MainController::refreshLog);
+
+    connect(m_warehouse, &WarehouseService::stateLoaded, this, [this](const WarehouseMap &map) {
+        m_mapModel->setMap(map);
+        m_mapPage->setSummary(map.cellCount(), map.occupiedCount());
+        m_cellCount = map.cellCount();
+        m_occupiedCount = map.occupiedCount();
+        updateHomeMetrics();
+
+        if (!m_selectedCell.address.isEmpty()) {
+            const WarehouseCell updated = map.cellByAddress(m_selectedCell.address);
+            m_selectedCell = updated;
+            if (updated.isValid())
+                m_mapPage->setSelectedCell(updated);
+            else
+                m_mapPage->clearSelection();
+        }
+
+        updateStockForProduct(m_selectedProductSku);
+    });
+    connect(m_warehouse, &WarehouseService::productsLoaded, this,
+            [this](const QList<Product> &products) {
+                m_allProducts = products;
+                m_productCount = products.size();
+                updateHomeMetrics();
+                applyProductFilter(m_productsPage->searchQuery());
+            });
+
+    connect(m_tasksService, &TaskService::tasksLoaded, this,
+            [this](const QList<Task> &tasks) {
+                m_allTasks = tasks;
+                m_newTaskCount = 0;
+                for (const Task &task : tasks) {
+                    if (task.status == TaskStatus::New)
+                        ++m_newTaskCount;
+                }
+                updateHomeMetrics();
+                applyTaskFilter();
+            });
+    connect(m_tasksService, &TaskService::taskCreated, this, [this](const Task &task) {
+        m_taskToSelect = task.id;
+        m_window->showStatusMessage(
+            task.id.isEmpty() ? tr("Задание создано")
+                              : tr("Задание #%1 создано").arg(task.id), 5000);
+        refreshTasks();
+    });
+    connect(m_tasksService, &TaskService::taskConfirmed, this,
+            [this](const QString &taskId, int moved, bool alreadyDone, const QString &message) {
+                Q_UNUSED(taskId)
+                if (alreadyDone) {
+                    m_window->showStatusMessage(
+                        message.isEmpty() ? tr("Задание уже выполнено") : message, 5000);
+                } else {
+                    m_window->showStatusMessage(
+                        tr("Операция выполнена: %1 ед.").arg(moved), 5000);
+                }
+                refreshTasks();
+                m_warehouse->loadState();
+                refreshLog();
+                refreshProducts();
+            });
+
+    connect(m_logService, &LogService::logLoaded, this,
+            [this](const QList<LogEntry> &entries) {
+                m_logModel->setEntries(entries);
+                m_journalPage->setSummary(entries.size());
+                m_homePage->setRecentOperations(entries);
+                m_logCount = entries.size();
+                updateHomeMetrics();
+            });
+
+    connect(m_warehouse, &WarehouseService::requestFailed,
+            this, &MainController::showError);
+    connect(m_tasksService, &TaskService::requestFailed,
+            this, &MainController::showError);
+    connect(m_logService, &LogService::requestFailed,
+            this, &MainController::showError);
+    connect(m_tasksService, &TaskService::operationFailed,
+            this, &MainController::showOperationError);
+
+    connect(m_config, &AppConfig::changed, this, [this] {
+        m_lastError.clear();
+        m_lastErrorAt = QDateTime();
+        m_window->setServerAddress(m_config->baseUrl());
+        m_window->showStatusMessage(tr("Настройки сохранены, обновляю данные"), 4000);
+        loadAll();
+    });
+}
+
+void MainController::startPolling()
+{
+    m_stateTimer->start();
+    m_taskTimer->start();
+    m_logTimer->start();
+}
+
+void MainController::loadAll()
+{
+    m_warehouse->loadState();
+    m_warehouse->searchProducts(QString());
+    m_tasksService->loadTasks();
+    m_logService->loadLog();
+}
+
+void MainController::refreshProducts()
+{
+    m_warehouse->searchProducts(QString());
+}
+
+void MainController::applyProductFilter(const QString &query)
+{
+    const QString keepSku = !m_selectedProductSku.isEmpty()
+        ? m_selectedProductSku : m_productsPage->selectedProductSku();
+    const QString needle = query.trimmed();
+    QList<Product> filtered;
+    filtered.reserve(m_allProducts.size());
+    for (const Product &product : m_allProducts) {
+        if (needle.isEmpty()
+            || product.name.contains(needle, Qt::CaseInsensitive)
+            || product.sku.contains(needle, Qt::CaseInsensitive)
+            || product.barcode.contains(needle, Qt::CaseInsensitive)) {
+            filtered.append(product);
+        }
+    }
+
+    m_productModel->setProducts(filtered);
+    m_productsPage->setProductCount(filtered.size());
+
+    bool restored = false;
+    if (!keepSku.isEmpty())
+        restored = m_productsPage->selectProductBySku(keepSku);
+    if (!restored && !filtered.isEmpty())
+        m_productsPage->selectFirstProduct();
+    if (filtered.isEmpty()) {
+        m_selectedProductSku.clear();
+        m_selectedStockAddress.clear();
+        m_stockModel->clear();
+        m_productsPage->setProductInfo({}, {}, {});
+    }
+}
+
+void MainController::refreshTasks()
+{
+    m_tasksService->loadTasks();
+}
+
+void MainController::applyTaskFilter()
+{
+    QList<Task> filtered;
+    filtered.reserve(m_allTasks.size());
+    for (const Task &task : m_allTasks) {
+        if (m_taskFilter.isEmpty() || taskStatusKey(task.status) == m_taskFilter)
+            filtered.append(task);
+    }
+
+    const QString selectedId = m_tasksPage->selectedTaskId();
+    m_taskModel->setTasks(filtered);
+    m_tasksPage->setTaskCount(filtered.size());
+    if (!m_taskToSelect.isEmpty()) {
+        m_tasksPage->selectTaskById(m_taskToSelect);
+        m_taskToSelect.clear();
+    } else if (!selectedId.isEmpty()) {
+        m_tasksPage->selectTaskById(selectedId);
+    }
+    m_tasksPage->refreshActions();
+}
+
+void MainController::updateHomeMetrics()
+{
+    m_homePage->setMetrics(m_productCount, m_cellCount, m_occupiedCount,
+                           m_newTaskCount, m_logCount);
+}
+
+void MainController::refreshLog()
+{
+    m_logService->loadLog();
+}
+
+void MainController::updateStockForProduct(const QString &sku)
+{
+    if (sku.isEmpty()) {
+        m_stockModel->clear();
+        m_productsPage->setProductInfo({}, {}, {});
+        return;
+    }
+
+    const int productRow = m_productModel->rowForSku(sku);
+    if (productRow < 0)
+        return;
+    const Product product = m_productModel->productAt(productRow);
+
+    QList<StockRecord> records;
+    const WarehouseMap map = m_mapModel->map();
+    for (const WarehouseZone &zone : map.zones) {
+        for (const WarehouseCell &cell : zone.cells) {
+            for (const CellStock &row : cell.rows) {
+                if (row.sku == sku) {
+                    StockRecord record;
+                    record.address = cell.address;
+                    record.zone = cell.zone;
+                    record.quantity = row.quantity;
+                    records.append(record);
+                }
+            }
+        }
+    }
+
+    const QString keepAddress = m_selectedStockAddress;
+    m_stockModel->setRecords(records);
+    if (!keepAddress.isEmpty() && m_productsPage->selectStockAddress(keepAddress)) {
+        m_selectedStockAddress = keepAddress;
+    } else {
+        m_selectedStockAddress.clear();
+        m_productsPage->clearStockSelection();
+    }
+
+    m_productsPage->setProductInfo(product.name, product.sku, product.barcode);
+    m_productsPage->setStockSummary(product.total, records.size());
+}
+
+void MainController::openTaskDialog(const TaskDraft &preset)
+{
+    if (m_productModel->products().isEmpty()) {
+        m_window->showStatusMessage(tr("Сначала загрузите список товаров"), 5000);
+        return;
+    }
+
+    TaskDialog dialog(m_productModel->products(), preset, m_window);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_tasksService->createTask(dialog.draft());
+    m_window->showStatusMessage(tr("Создаю задание…"), 3000);
+}
+
+void MainController::openConfirmDialog(const QString &taskId)
+{
+    const int row = m_taskModel->rowForId(taskId);
+    if (row < 0)
+        return;
+    const Task task = m_taskModel->taskAt(row);
+    if (task.status != TaskStatus::New)
+        return;
+
+    ConfirmDialog dialog(task, m_window);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_tasksService->confirmTask(task.id, dialog.scannedCode(), dialog.actualQuantity());
+    m_window->showStatusMessage(tr("Подтверждаю задание…"), 3000);
+}
+
+void MainController::openSettings()
+{
+    SettingsDialog dialog(m_config, m_window);
+    dialog.exec();
+}
+
+void MainController::showError(const QString &title, const QString &message)
+{
+    const QString text = QStringLiteral("%1: %2").arg(title, message);
+    const QDateTime now = QDateTime::currentDateTime();
+    if (m_lastErrorAt.isValid() && m_lastErrorAt.msecsTo(now) < 8000)
+        return;
+    m_lastError = text;
+    m_lastErrorAt = now;
+    m_window->showStatusMessage(text, 10000);
+}
+
+void MainController::showOperationError(const QString &title, const QString &message)
+{
+    m_window->showStatusMessage(QStringLiteral("%1: %2").arg(title, message), 10000);
+    QMessageBox::warning(m_window, title, message);
+}

@@ -1,0 +1,39 @@
+#pragma once
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QUrlQuery>
+
+class AppConfig;
+class QNetworkAccessManager;
+class QNetworkReply;
+class QNetworkRequest;
+
+class ApiClient : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit ApiClient(AppConfig *config, QObject *parent = nullptr);
+
+    QNetworkReply *get(const QString &path, const QUrlQuery &query = QUrlQuery());
+    QNetworkReply *post(const QString &path, const QJsonObject &body);
+    QNetworkReply *post(const QString &path, const QJsonArray &body);
+    QNetworkReply *patch(const QString &path, const QJsonObject &body);
+
+    static bool isSuccess(QNetworkReply *reply);
+    static QString errorMessage(QNetworkReply *reply);
+
+signals:
+    void connectionStateChanged(bool online);
+
+private:
+    QNetworkReply *send(const QByteArray &verb, const QString &path, const QByteArray &body);
+    QUrl endpoint(const QString &path) const;
+    QNetworkRequest makeRequest(const QUrl &url) const;
+    void track(QNetworkReply *reply);
+
+    AppConfig *m_config = nullptr;
+    QNetworkAccessManager *m_network = nullptr;
+};

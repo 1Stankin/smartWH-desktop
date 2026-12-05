@@ -1,0 +1,21 @@
+{
+  "permission": {
+    "read": "allow",
+    "grep": "allow",
+    "glob": "allow",
+    "list": "allow",
+    "websearch": "allow",
+    "computer_use_read": "allow",
+    "edit": "ask",
+    "bash": "ask",
+    "transcribe": "ask",
+    "webfetch": "ask",
+    "task": "ask",
+    "skill": "ask",
+    "external_directory": "ask",
+    "computer_use": "ask",
+    "bash_dangerous": "ask",
+    "file_destructive": "ask",
+    "bash_readonly": "allow"
+  }
+}

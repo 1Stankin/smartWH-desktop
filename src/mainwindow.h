@@ -1,0 +1,39 @@
+#pragma once
+
+#include <QMainWindow>
+
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QListWidget;
+class QStackedWidget;
+class QToolButton;
+
+class MainWindow : public QMainWindow
+{
+    Q_OBJECT
+
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+
+    void addPage(const QString &title, QWidget *page);
+    void setCurrentPage(int index);
+    void setServerAddress(const QString &address);
+    void setConnectionState(bool online);
+    void showStatusMessage(const QString &message, int timeout = 5000);
+
+signals:
+    void settingsRequested();
+    void globalSearchRequested(const QString &query);
+
+private:
+    void updateThemeButton();
+
+    QListWidget *m_navigation = nullptr;
+    QStackedWidget *m_stack = nullptr;
+    QLabel *m_connection = nullptr;
+    QLineEdit *m_search = nullptr;
+    QToolButton *m_themeButton = nullptr;
+    QPushButton *m_settingsButton = nullptr;
+    QString m_serverAddress;
+};

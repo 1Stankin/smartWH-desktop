@@ -1,0 +1,58 @@
+#pragma once
+
+#include <QColor>
+#include <QIcon>
+#include <QObject>
+
+class Theme : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum class Mode { Light, Dark };
+    enum class Role {
+        Background,
+        Sidebar,
+        Card,
+        CardAlt,
+        Text,
+        Muted,
+        Border,
+        Accent,
+        AccentHover,
+        AccentSoft,
+        AccentText,
+        Success,
+        Warning,
+        Danger,
+        MapEmpty,
+        MapFilled,
+        MapBorder,
+        MapText
+    };
+
+    static Theme &instance();
+
+    Mode mode() const { return m_mode; }
+    bool isDark() const { return m_mode == Mode::Dark; }
+
+    void setMode(Mode mode);
+    void toggle();
+    void apply();
+
+    QColor color(Role role) const;
+    QIcon toggleIcon() const;
+
+    static QIcon lineIcon(int kind, const QColor &color);
+
+signals:
+    void changed();
+
+private:
+    explicit Theme(QObject *parent = nullptr);
+
+    void loadMode();
+    void saveMode() const;
+
+    Mode m_mode = Mode::Light;
+};

@@ -1,0 +1,90 @@
+#pragma once
+
+#include "types.h"
+
+#include <QDateTime>
+#include <QObject>
+
+class ApiClient;
+class AppConfig;
+class MainWindow;
+class WarehouseService;
+class TaskService;
+class LogService;
+class HomePage;
+class ProductsPage;
+class MapPage;
+class TasksPage;
+class JournalPage;
+class ProductTableModel;
+class StockTableModel;
+class TaskTableModel;
+class LogTableModel;
+class WarehouseMapModel;
+class QTimer;
+
+class MainController : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit MainController(AppConfig *config, MainWindow *window, QObject *parent = nullptr);
+
+    void start();
+
+private:
+    void buildUi();
+    void connectSignals();
+    void startPolling();
+    void loadAll();
+    void refreshProducts();
+    void applyProductFilter(const QString &query);
+    void refreshTasks();
+    void applyTaskFilter();
+    void updateHomeMetrics();
+    void refreshLog();
+    void updateStockForProduct(const QString &sku);
+    void openTaskDialog(const TaskDraft &preset);
+    void openConfirmDialog(const QString &taskId);
+    void openSettings();
+    void showError(const QString &title, const QString &message);
+    void showOperationError(const QString &title, const QString &message);
+
+    AppConfig *m_config = nullptr;
+    MainWindow *m_window = nullptr;
+    ApiClient *m_api = nullptr;
+    WarehouseService *m_warehouse = nullptr;
+    TaskService *m_tasksService = nullptr;
+    LogService *m_logService = nullptr;
+
+    ProductTableModel *m_productModel = nullptr;
+    StockTableModel *m_stockModel = nullptr;
+    TaskTableModel *m_taskModel = nullptr;
+    LogTableModel *m_logModel = nullptr;
+    WarehouseMapModel *m_mapModel = nullptr;
+
+    HomePage *m_homePage = nullptr;
+    ProductsPage *m_productsPage = nullptr;
+    MapPage *m_mapPage = nullptr;
+    TasksPage *m_tasksPage = nullptr;
+    JournalPage *m_journalPage = nullptr;
+
+    QTimer *m_stateTimer = nullptr;
+    QTimer *m_taskTimer = nullptr;
+    QTimer *m_logTimer = nullptr;
+
+    QList<Product> m_allProducts;
+    QList<Task> m_allTasks;
+    int m_productCount = 0;
+    int m_cellCount = 0;
+    int m_occupiedCount = 0;
+    int m_newTaskCount = 0;
+    int m_logCount = 0;
+    QString m_selectedProductSku;
+    QString m_selectedStockAddress;
+    QString m_taskFilter;
+    QString m_taskToSelect;
+    WarehouseCell m_selectedCell;
+    QString m_lastError;
+    QDateTime m_lastErrorAt;
+};
