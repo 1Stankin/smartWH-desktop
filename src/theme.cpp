@@ -211,14 +211,20 @@ void Theme::installFonts()
         if (id < 0 || QFontDatabase::applicationFontFamilies(id).isEmpty())
             qWarning() << "Could not register bundled font" << path;
     }
-    qApp->setFont(QFont(QStringLiteral("Onest"), 10));
+    QFont uiFont(QStringLiteral("Onest"), 10);
+#ifdef Q_OS_WIN
+    // DirectWrite otherwise uses GDI-compatible or horizontally smoothed masks for small text.
+    uiFont.setHintingPreference(QFont::PreferNoHinting);
+    uiFont.setStyleStrategy(QFont::StyleStrategy(QFont::PreferAntialias | QFont::NoSubpixelAntialias));
+#endif
+    qApp->setFont(uiFont);
 }
 
 QFont Theme::monoFont()
 {
-    QFont font(QStringLiteral("IBM Plex Mono"));
-    font.setPointSizeF(QApplication::font().pointSizeF());
-    font.setStyleHint(QFont::Monospace);
+    QFont font = QApplication::font();
+    font.setFamily(QStringLiteral("IBM Plex Mono"));
+    font.setStyleHint(QFont::Monospace, font.styleStrategy());
     return font;
 }
 

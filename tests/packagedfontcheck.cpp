@@ -15,6 +15,8 @@
 
 #ifdef SMARTWH_CHECK_DIRECTWRITE
 #include <QtGui/private/qrawfont_p.h>
+
+#include <bitset>
 #endif
 
 // Compare actual glyph outlines so that synthetic bold and system fallbacks also fail.
@@ -45,6 +47,27 @@ static bool usesFace(const QFont &font, const QString &face, const QString &widg
     }
     return true;
 }
+
+#ifdef SMARTWH_CHECK_DIRECTWRITE
+static bool hasSmoothTextEdges(QWidget &window, QWidget &label)
+{
+    // Sample a real text-only label on its opaque, uniform banner. Do not rescale the grab.
+    const QRect bounds(label.mapTo(&window, QPoint()), label.size());
+    const QImage pixels = window.grab(bounds).toImage().convertToFormat(QImage::Format_RGB32);
+    std::bitset<256> levels;
+    for (int y = 0; y < pixels.height(); ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(pixels.constScanLine(y));
+        for (int x = 0; x < pixels.width(); ++x)
+            levels.set(qRed(row[x]));
+    }
+    // The asymmetric masks in the previous Windows build yielded only 7-9 levels.
+    if (levels.count() < 16) {
+        qCritical() << label.objectName() << "coarse text edges, channel levels:" << levels.count();
+        return false;
+    }
+    return true;
+}
+#endif
 
 int checkPackagedFonts()
 {
@@ -78,6 +101,10 @@ int checkPackagedFonts()
             widget->ensurePolished();
             if (!usesFace(widget->font(), QString::fromLatin1(sample.face), name))
                 return 1;
+#ifdef SMARTWH_CHECK_DIRECTWRITE
+            if (name == QStringLiteral("StatusTitle") && !hasSmoothTextEdges(window, *widget))
+                return 1;
+#endif
         }
         if (!usesFace(Theme::monoFont(), QStringLiteral("IBMPlexMono-Regular"), QStringLiteral("journal")))
             return 1;

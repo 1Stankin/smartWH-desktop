@@ -301,6 +301,51 @@ private slots:
         theme.setReducedMotion(false);
     }
 
+    void dashboardMetricCardsOpenTheirSections_data()
+    {
+        QTest::addColumn<QString>("prefix");
+        QTest::addColumn<int>("destination");
+        QTest::newRow("products") << QStringLiteral("products") << 1;
+        QTest::newRow("cells") << QStringLiteral("cells") << 2;
+        QTest::newRow("tasks") << QStringLiteral("tasks") << 3;
+        QTest::newRow("operations") << QStringLiteral("operations") << 4;
+    }
+
+    void dashboardMetricCardsOpenTheirSections()
+    {
+        QFETCH(QString, prefix);
+        QFETCH(int, destination);
+        AppConfig config;
+        MainWindow window;
+        MainController controller(&config, &window);
+        auto *card = window.findChild<QPushButton *>(prefix + QStringLiteral("MetricCard"));
+        auto *pages = window.findChild<QStackedWidget *>(QStringLiteral("Content"));
+        auto *navigation = window.findChild<QListWidget *>(QStringLiteral("Navigation"));
+        QVERIFY(card && pages && navigation);
+        QVERIFY(!card->accessibleName().isEmpty());
+        QVERIFY(!card->accessibleDescription().isEmpty());
+        QVERIFY(card->focusPolicy() & Qt::TabFocus);
+        window.resize(760, 600);
+        window.show();
+        for (const auto &suffix : {QStringLiteral("Icon"), QStringLiteral("Caption"), QStringLiteral("Value")}) {
+            window.setCurrentPage(0);
+            auto *part = card->findChild<QLabel *>(prefix + suffix);
+            QVERIFY(part);
+            const QPoint point = part->mapTo(&window, part->rect().center());
+            QCOMPARE(window.childAt(point), static_cast<QWidget *>(card));
+            QTest::mouseClick(card, Qt::LeftButton, Qt::NoModifier, card->mapFrom(&window, point));
+            QCOMPARE(pages->currentIndex(), destination);
+            QCOMPARE(navigation->currentRow(), destination);
+        }
+        for (const auto key : {Qt::Key_Space, Qt::Key_Return}) {
+            window.setCurrentPage(0);
+            card->setFocus(Qt::TabFocusReason);
+            QCOMPARE(window.focusWidget(), static_cast<QWidget *>(card));
+            QTest::keyClick(card, key);
+            QCOMPARE(pages->currentIndex(), destination);
+        }
+    }
+
     void homeJournalShowsAllLoadedEntries()
     {
         AppConfig config;

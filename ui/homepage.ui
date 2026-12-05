@@ -131,7 +131,10 @@
       <number>14</number>
      </property>
      <item row="0" column="0">
-      <widget class="QFrame" name="productsMetricCard">
+      <widget class="MetricButton" name="productsMetricCard">
+       <property name="accessibleName">
+        <string>Открыть товары</string>
+       </property>
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>
        </property>
@@ -204,7 +207,10 @@
       </widget>
      </item>
      <item row="0" column="1">
-      <widget class="QFrame" name="cellsMetricCard">
+      <widget class="MetricButton" name="cellsMetricCard">
+       <property name="accessibleName">
+        <string>Открыть карту склада</string>
+       </property>
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>
        </property>
@@ -277,7 +283,10 @@
       </widget>
      </item>
      <item row="0" column="2">
-      <widget class="QFrame" name="tasksMetricCard">
+      <widget class="MetricButton" name="tasksMetricCard">
+       <property name="accessibleName">
+        <string>Открыть задания</string>
+       </property>
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>
        </property>
@@ -350,7 +359,10 @@
       </widget>
      </item>
      <item row="0" column="3">
-      <widget class="QFrame" name="operationsMetricCard">
+      <widget class="MetricButton" name="operationsMetricCard">
+       <property name="accessibleName">
+        <string>Открыть журнал операций</string>
+       </property>
        <property name="styleRole" stdset="0">
         <string notr="true">MetricCard</string>
        </property>
@@ -630,6 +642,12 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>MetricButton</class>
+   <extends>QPushButton</extends>
+   <header>homepage.h</header>
+   <container>1</container>
+  </customwidget>
   <customwidget>
    <class>WarehouseFillChart</class>
    <extends>QWidget</extends>

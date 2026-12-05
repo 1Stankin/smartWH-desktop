@@ -11,6 +11,25 @@
 #include <QResizeEvent>
 #include <QStyle>
 
+MetricButton::MetricButton(QWidget *parent)
+    : QPushButton(parent)
+{
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::StrongFocus);
+    setAutoDefault(true);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+}
+
+QSize MetricButton::sizeHint() const
+{
+    return layout() ? layout()->sizeHint() : QPushButton::sizeHint();
+}
+
+QSize MetricButton::minimumSizeHint() const
+{
+    return layout() ? layout()->minimumSize() : QPushButton::minimumSizeHint();
+}
+
 WarehouseFillChart::WarehouseFillChart(QWidget *parent)
     : QWidget(parent)
 {
@@ -99,6 +118,15 @@ HomePage::HomePage(LogTableModel *log, QWidget *parent)
     connect(log, &QAbstractItemModel::modelReset, this, updateEmptyState);
     updateEmptyState();
 
+    for (auto *card : {m_ui->productsMetricCard, m_ui->cellsMetricCard,
+                       m_ui->tasksMetricCard, m_ui->operationsMetricCard}) {
+        for (auto *label : card->findChildren<QLabel *>())
+            label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+    connect(m_ui->productsMetricCard, &QPushButton::clicked, this, &HomePage::productsRequested);
+    connect(m_ui->cellsMetricCard, &QPushButton::clicked, this, &HomePage::mapRequested);
+    connect(m_ui->tasksMetricCard, &QPushButton::clicked, this, &HomePage::tasksRequested);
+    connect(m_ui->operationsMetricCard, &QPushButton::clicked, this, &HomePage::journalRequested);
     connect(m_ui->viewJournalButton, &QPushButton::clicked, this, &HomePage::journalRequested);
     connect(&Theme::instance(), &Theme::changed, this, &HomePage::updateIcons);
 
@@ -138,6 +166,13 @@ void HomePage::setMetrics(int products, int cells, int occupied, int newTasks,
     m_ui->cellsValue->setText(QStringLiteral("%1 / %2").arg(occupied).arg(cells));
     m_ui->tasksValue->setText(QString::number(newTasks));
     m_ui->operationsValue->setText(QString::number(operations));
+    const auto describe = [](QPushButton *card, const QLabel *caption, const QLabel *value) {
+        card->setAccessibleDescription(caption->text() + QStringLiteral(": ") + value->text());
+    };
+    describe(m_ui->productsMetricCard, m_ui->productsCaption, m_ui->productsValue);
+    describe(m_ui->cellsMetricCard, m_ui->cellsCaption, m_ui->cellsValue);
+    describe(m_ui->tasksMetricCard, m_ui->tasksCaption, m_ui->tasksValue);
+    describe(m_ui->operationsMetricCard, m_ui->operationsCaption, m_ui->operationsValue);
     m_ui->fillChart->setData(units, capacity);
     m_ui->fillCaption->setText(tr("Занято %1 из %2 единиц").arg(units).arg(capacity));
 }
@@ -173,22 +208,42 @@ void HomePage::updateIcons()
     update();
 }
 
+// BG_Tile has constant red and blue channels. Its green channel records the
+// antialiased 1C motif, from 204 (paper) to 174 (solid mark).
+static QPixmap lightHomePattern(const QImage &source, const QColor &accent)
+{
+    QImage pattern = source.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < pattern.height(); ++y) {
+        auto *row = reinterpret_cast<QRgb *>(pattern.scanLine(y));
+        for (int x = 0; x < pattern.width(); ++x) {
+            const int coverage = qBound(0, 204 - qGreen(row[x]), 30);
+            row[x] = qRgba(accent.red(), accent.green(), accent.blue(), coverage * 3 / 2);
+        }
+    }
+    return QPixmap::fromImage(pattern);
+}
+
 void HomePage::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event)
 
     const qreal scale = devicePixelRatioF();
     if (m_tile.isNull() || !qFuzzyCompare(m_tile.devicePixelRatioF(), scale)) {
-        const QPixmap source(QStringLiteral(":/assets/BG_Tile.png"));
+        const QImage source(QStringLiteral(":/assets/BG_Tile.png"));
         if (!source.isNull()) {
             // Composite the tile once at screen density; resizing then only copies opaque pixels.
             m_tile = QPixmap(source.size() * scale);
-            m_tile.fill(Theme::instance().color(Theme::Role::Background));
+            const Theme &theme = Theme::instance();
+            m_tile.fill(theme.isDark() ? theme.color(Theme::Role::Background) : QColor(255, 247, 246));
             {
                 QPainter tilePainter(&m_tile);
-                tilePainter.drawPixmap(m_tile.rect(), source);
-                tilePainter.fillRect(m_tile.rect(), Theme::instance().isDark()
-                    ? QColor(30, 30, 30, 215) : QColor(255, 255, 255, 140));
+                if (theme.isDark()) {
+                    tilePainter.drawPixmap(m_tile.rect(), QPixmap::fromImage(source));
+                    tilePainter.fillRect(m_tile.rect(), QColor(30, 30, 30, 215));
+                } else {
+                    tilePainter.setRenderHint(QPainter::SmoothPixmapTransform);
+                    tilePainter.drawPixmap(m_tile.rect(), lightHomePattern(source, theme.color(Theme::Role::Accent)));
+                }
             }
             m_tile.setDevicePixelRatio(scale);
         }

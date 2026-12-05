@@ -177,6 +177,10 @@ QLabel[styleRole="PageSubtitle"] {
     font-size: 13px;
 }
 
+QLabel#dateLabel {
+    color: #574A49;
+}
+
 QLabel#SectionTitle,
 QLabel[styleRole="SectionTitle"] {
     color: #1F1F1F;
@@ -463,11 +467,16 @@ QLabel#StatusSubtitle {
     font-size: 11px;
 }
 
-QFrame#MetricCard,
-QFrame[styleRole="MetricCard"] {
+QPushButton[styleRole="MetricCard"] {
+    padding: 0;
+    font-weight: 400;
     background-color: #FFFFFF;
     border: 1px solid #E6E6E6;
     border-radius: 16px;
+}
+
+QPushButton[styleRole="MetricCard"]:focus {
+    border-color: #C62828;
 }
 
 QLabel#MetricIcon,

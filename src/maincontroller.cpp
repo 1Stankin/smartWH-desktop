@@ -125,6 +125,15 @@ void MainController::connectSignals()
         setDatasetAction(DatasetAction::Idle);
         showOperationError(tr("Ошибка выгрузки датасета"), message);
     });
+    connect(m_homePage, &HomePage::productsRequested, this, [this] {
+        m_window->setCurrentPage(1);
+    });
+    connect(m_homePage, &HomePage::mapRequested, this, [this] {
+        m_window->setCurrentPage(2);
+    });
+    connect(m_homePage, &HomePage::tasksRequested, this, [this] {
+        m_window->setCurrentPage(3);
+    });
     connect(m_homePage, &HomePage::journalRequested, this, [this] {
         m_window->setCurrentPage(4);
     });

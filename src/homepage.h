@@ -3,12 +3,22 @@
 #include "connectionstatus.h"
 
 #include <QPixmap>
+#include <QPushButton>
 #include <QWidget>
 
 #include <memory>
 
 namespace Ui { class HomePage; }
 class LogTableModel;
+
+class MetricButton : public QPushButton
+{
+public:
+    explicit MetricButton(QWidget *parent = nullptr);
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+};
 
 class WarehouseFillChart : public QWidget
 {
@@ -40,6 +50,9 @@ public:
     void setConnectionState(ConnectionStatus status);
 
 signals:
+    void productsRequested();
+    void mapRequested();
+    void tasksRequested();
     void journalRequested();
 
 protected:
