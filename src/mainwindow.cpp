@@ -15,6 +15,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTimer>
 
 namespace {
@@ -22,6 +23,30 @@ namespace {
 constexpr int CompactSidebarBreakpoint = 1120;
 constexpr int CompactSidebarWidth = 72;
 constexpr int ExpandedSidebarWidth = 244;
+
+class NavigationDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        if (!option.widget || !option.widget->property("compact").toBool()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+
+        QStyleOptionViewItem item(option);
+        initStyleOption(&item, index);
+        const QIcon icon = item.icon;
+        item.icon = {};
+        option.widget->style()->drawControl(QStyle::CE_ItemViewItem, &item, painter, option.widget);
+        const QRect rect = QStyle::alignedRect(option.direction, Qt::AlignCenter,
+                                               option.decorationSize, option.rect);
+        icon.paint(painter, rect);
+    }
+};
 
 }
 
@@ -31,6 +56,7 @@ MainWindow::MainWindow(QWidget *parent)
     Ui::MainWindow ui;
     ui.setupUi(this);
     m_navigation = ui.Navigation;
+    m_navigation->setItemDelegate(new NavigationDelegate(m_navigation));
     m_stack = ui.Content;
     m_connection = ui.ConnectionPill;
     m_connectionText = ui.ConnectionText;
@@ -41,8 +67,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_sidebar = ui.Sidebar;
     m_sidebarLayout = ui.sidebarLayout;
     m_logo = ui.BrandLogo;
-    m_brandTitle = ui.BrandTitle;
-    m_brandSubtitle = ui.BrandSubtitle;
+    m_brandText = ui.brandText;
 
     statusBar()->showMessage(tr("Готово"));
     connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
@@ -59,7 +84,7 @@ MainWindow::MainWindow(QWidget *parent)
             QListWidgetItem *item = m_navigation->item(i);
             const bool selected = i == m_navigation->currentRow();
             item->setIcon(Theme::lineIcon(i, Theme::instance().color(
-                selected ? Theme::Role::AccentText : Theme::Role::Muted)));
+                selected ? Theme::Role::Accent : Theme::Role::Muted)));
         }
     });
     connect(m_search, &QLineEdit::returnPressed, this, [this] {
@@ -75,7 +100,7 @@ MainWindow::MainWindow(QWidget *parent)
             QListWidgetItem *item = m_navigation->item(i);
             const bool selected = i == m_navigation->currentRow();
             item->setIcon(Theme::lineIcon(i, Theme::instance().color(
-                selected ? Theme::Role::AccentText : Theme::Role::Muted)));
+                selected ? Theme::Role::Accent : Theme::Role::Muted)));
         }
     });
 
@@ -92,7 +117,7 @@ void MainWindow::addPage(const QString &title, QWidget *page)
     item->setSizeHint(QSize(0, 46));
     const int index = m_navigation->count() - 1;
     item->setIcon(Theme::lineIcon(index, Theme::instance().color(
-        index == m_navigation->currentRow() ? Theme::Role::AccentText : Theme::Role::Muted)));
+        index == m_navigation->currentRow() ? Theme::Role::Accent : Theme::Role::Muted)));
     auto *scrollArea = new QScrollArea;
     scrollArea->setAccessibleName(title);
     scrollArea->setFrameShape(QFrame::NoFrame);
@@ -117,8 +142,11 @@ void MainWindow::setSidebarCompact(bool compact)
     m_sidebar->setFixedWidth(compact ? CompactSidebarWidth : ExpandedSidebarWidth);
     const int horizontalMargin = compact ? 10 : 16;
     m_sidebarLayout->setContentsMargins(horizontalMargin, 22, horizontalMargin, 16);
-    m_brandTitle->setVisible(!compact);
-    m_brandSubtitle->setVisible(!compact);
+    m_brandText->setVisible(!compact);
+    m_navigation->setProperty("compact", compact);
+    m_navigation->style()->unpolish(m_navigation);
+    m_navigation->style()->polish(m_navigation);
+    m_navigation->viewport()->update();
     m_settingsButton->setText(compact ? QString() : m_settingsButton->accessibleName());
     m_settingsButton->setProperty("compact", compact);
     m_settingsButton->style()->unpolish(m_settingsButton);
@@ -133,7 +161,7 @@ void MainWindow::setSidebarCompact(bool compact)
     const QString action = compact ? tr("Развернуть боковую панель")
                                    : tr("Свернуть боковую панель");
     const QKeySequence shortcut(Qt::CTRL | Qt::Key_B);
-    m_sidebarToggle->setText(compact ? QStringLiteral("»") : QStringLiteral("«"));
+    m_sidebarToggle->setIcon(Theme::instance().sidebarIcon(compact));
     m_sidebarToggle->setShortcut(shortcut);
     m_sidebarToggle->setAccessibleName(action);
     m_sidebarToggle->setToolTip(
@@ -181,6 +209,8 @@ void MainWindow::showStatusMessage(const QString &message, int timeout)
 
 void MainWindow::updateThemeButton()
 {
+    if (m_sidebarToggle)
+        m_sidebarToggle->setIcon(Theme::instance().sidebarIcon(m_sidebarCompact));
     if (m_themeButton)
         m_themeButton->setIcon(Theme::instance().toggleIcon());
     if (m_settingsButton)

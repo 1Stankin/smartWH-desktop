@@ -5,6 +5,7 @@
 #include "mainwindow.h"
 #include "mappage.h"
 #include "services.h"
+#include "theme.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -16,7 +17,10 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QTableView>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -133,6 +137,28 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
         QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settings.path());
+    }
+
+    void pagesFitAfterWindowResize()
+    {
+        Theme::installFonts();
+        Theme::instance().apply();
+        AppConfig config;
+        MainWindow window;
+        MainController controller(&config, &window);
+        auto *pages = window.findChild<QStackedWidget *>(QStringLiteral("Content"));
+        QVERIFY(pages);
+        window.show();
+        for (const QSize size : {QSize(1380, 860), QSize(760, 480), QSize(1380, 860)}) {
+            window.resize(size);
+            for (int i = 0; i < pages->count(); ++i) {
+                window.setCurrentPage(i);
+                auto *page = qobject_cast<QScrollArea *>(pages->currentWidget());
+                QVERIFY(page);
+                QApplication::processEvents();
+                QCOMPARE(page->horizontalScrollBar()->maximum(), 0);
+            }
+        }
     }
 
     void pickRequiresEnteredBarcode()

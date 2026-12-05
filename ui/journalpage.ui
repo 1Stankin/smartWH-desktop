@@ -42,6 +42,7 @@
        </item>
        <item>
         <widget class="QLabel" name="PageSubtitle">
+         <property name="wordWrap"><bool>true</bool></property>
          <property name="text">
           <string>Успешные операции склада, полученные с сервера.</string>
          </property>
@@ -166,7 +167,7 @@
       <item>
        <widget class="QLabel" name="journalHint">
         <property name="text">
-         <string>Журнал обновляется автоматически. В него попадают только выполненные операции.</string>
+         <string>В журнале показаны выполненные операции.</string>
         </property>
         <property name="styleRole" stdset="0">
          <string notr="true">Muted</string>

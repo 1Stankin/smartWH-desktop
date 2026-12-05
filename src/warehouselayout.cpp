@@ -341,7 +341,7 @@ MapLayout WarehouseLayoutEngine::build(const WarehouseMap &map,
                 const int cellColumn = rackIndex % 2;
                 const int cellRow = rackIndex / 2;
                 const qreal cellX = x
-                    + cellColumn * (kCellW + kCellGapX + kCenterSpine / 2.0);
+                    + cellColumn * (kCellW + kCellGapX + kCenterSpine);
                 const qreal cellY = yTop + cellRow * (kCellH + kCellGapY);
                 rack.rect = QRectF(cellX, cellY, kCellW, kCellH);
             }

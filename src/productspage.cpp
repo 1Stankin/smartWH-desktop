@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QTableView>
 #include <QTimer>
 
@@ -16,6 +17,8 @@ ProductsPage::ProductsPage(QWidget *parent)
 {
     Ui::ProductsPage ui;
     ui.setupUi(this);
+    setMinimumWidth(1);
+    m_contentLayout = ui.contentLayout;
     m_refresh = ui.refreshButton;
     m_productCount = ui.productCount;
     m_search = ui.ProductSearch;
@@ -50,6 +53,12 @@ ProductsPage::ProductsPage(QWidget *parent)
         if (m_pick->isEnabled())
             emit pickRequested();
     });
+}
+
+void ProductsPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    m_contentLayout->setDirection(width() < 800 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
 }
 
 void ProductsPage::setProductsModel(QAbstractItemModel *model)

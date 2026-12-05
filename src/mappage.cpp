@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPolygonF>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStringList>
 #include <QToolTip>
 #include <QTransform>
@@ -257,7 +258,7 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
                 valueFont.setBold(true);
                 painter.setFont(valueFont);
                 painter.setPen(Theme::instance().color(Theme::Role::MapText));
-                painter.drawText(tile.adjusted(2, 0, -2, -4), Qt::AlignCenter,
+                painter.drawText(tile, Qt::AlignCenter,
                                  QString::number(rack.totalUnits));
             }
 
@@ -451,6 +452,25 @@ MapPage::MapPage(QWidget *parent)
 }
 
 MapPage::~MapPage() = default;
+
+void MapPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    constexpr int detailWidth = 320;
+    constexpr int preferredMapWidth = 480;
+    const auto *pageLayout = m_ui->MapPageLayout;
+    const QMargins margins = pageLayout->contentsMargins();
+    const int mapWidth = qMax(preferredMapWidth, m_ui->mapCard->minimumSizeHint().width());
+    const int requiredWidth = margins.left() + margins.right() + mapWidth
+        + m_ui->mapContentLayout->spacing() + detailWidth;
+    const bool stacked = event->size().width() <= requiredWidth;
+    const auto direction = stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (m_ui->mapContentLayout->direction() == direction)
+        return;
+    m_ui->cellDetailsCard->setMinimumWidth(stacked ? 0 : detailWidth);
+    m_ui->cellDetailsCard->setMaximumWidth(stacked ? QWIDGETSIZE_MAX : detailWidth);
+    m_ui->mapContentLayout->setDirection(direction);
+}
 
 void MapPage::setMapModel(WarehouseMapModel *model)
 {

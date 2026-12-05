@@ -8,6 +8,7 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStyle>
 #include <QTableWidgetItem>
 
@@ -80,6 +81,7 @@ HomePage::HomePage(QWidget *parent)
     , m_ui(std::make_unique<Ui::HomePage>())
 {
     m_ui->setupUi(this);
+    setMinimumWidth(1); // Allow the scroll area's viewport to trigger reflow.
     setAttribute(Qt::WA_StyledBackground, true);
     m_tile.load(QStringLiteral(":/assets/BG_Tile.png"));
 
@@ -102,6 +104,26 @@ HomePage::HomePage(QWidget *parent)
 }
 
 HomePage::~HomePage() = default;
+
+void HomePage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const bool narrow = width() < 810;
+    const int columns = narrow ? 2 : 4;
+    auto *grid = m_ui->metricsLayout;
+    if (narrow != (grid->itemAtPosition(1, 0) != nullptr)) {
+        const QList<QWidget *> cards{m_ui->productsMetricCard, m_ui->cellsMetricCard,
+                                     m_ui->tasksMetricCard, m_ui->operationsMetricCard};
+        for (int i = 0; i < cards.size(); ++i) {
+            grid->setColumnStretch(i, i < columns ? 1 : 0);
+            grid->removeWidget(cards[i]);
+            grid->addWidget(cards[i], i / columns, i % columns);
+        }
+    }
+    const bool stack = width() < 700;
+    m_ui->homeContentLayout->setDirection(stack ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_ui->chartCard->setMaximumWidth(stack ? QWIDGETSIZE_MAX : 300);
+}
 
 void HomePage::setMetrics(int products, int cells, int occupied, int newTasks,
                           int operations, int units, int capacity)

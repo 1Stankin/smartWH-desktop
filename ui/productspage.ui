@@ -42,6 +42,7 @@
        </item>
        <item>
         <widget class="QLabel" name="PageSubtitle">
+         <property name="wordWrap"><bool>true</bool></property>
          <property name="text">
           <string>Найдите товар, проверьте остатки по адресам и оформите операцию.</string>
          </property>
@@ -157,7 +158,7 @@
          <widget class="QTableView" name="ProductsTable">
           <property name="minimumSize">
            <size>
-            <width>460</width>
+            <width>240</width>
             <height>0</height>
            </size>
           </property>

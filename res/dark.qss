@@ -36,31 +36,36 @@ QLabel#BrandSubtitle {
 
 QListWidget#Navigation {
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 10px;
+    border: none;
     outline: 0;
     color: #B0B0B0;
     font-size: 14px;
 }
 
 QListWidget#Navigation::item {
-    padding: 11px 14px;
+    padding: 10px 13px;
+    border: 1px solid transparent;
     border-radius: 10px;
     margin: 1px 2px;
 }
 
+QListWidget#Navigation[compact="true"]::item {
+    padding: 0;
+}
+
 QListWidget#Navigation::item:hover {
     background-color: #3A3410;
+    border-color: #A8923A;
     color: #EAEAEA;
 }
 
 QListWidget#Navigation::item:selected {
-    background-color: #F6D000;
-    color: #1F1F1F;
-    font-weight: 600;
+    background-color: transparent;
+    border-color: #A8923A;
+    color: #F6D000;
 }
 
-QListWidget#Navigation:focus {
+QListWidget#Navigation::item:selected:focus {
     border-color: #F6D000;
 }
 
@@ -234,31 +239,11 @@ QComboBox QAbstractItemView {
 }
 
 QPushButton {
-    background-color: #F6D000;
-    color: #1F1F1F;
-    border: none;
-    border-radius: 10px;
-    padding: 9px 16px;
-    font-weight: 700;
-}
-
-QPushButton:hover {
-    background-color: #E0BE00;
-}
-
-QPushButton:pressed {
-    background-color: #C9A900;
-}
-
-QPushButton:disabled {
-    background-color: #333333;
-    color: #777777;
-}
-
-QPushButton[variant="secondary"] {
     background-color: #333333;
     color: #EAEAEA;
     border: 1px solid #3A3A3A;
+    border-radius: 10px;
+    padding: 9px 16px;
     font-weight: 600;
 }
 
@@ -268,67 +253,57 @@ QPushButton#SidebarToggle {
     outline: 0;
 }
 
-QPushButton#SidebarToggle {
-    font-size: 20px;
-}
-
-QPushButton[variant="secondary"]:hover,
-QPushButton#SidebarToggle:focus,
-QPushButton#ThemeButton:focus {
-    background-color: #3A3410;
-    border: 1px solid #F6D000;
-}
-
-QPushButton#ThemeButton:hover,
-QPushButton#ThemeButton:focus {
-    border-color: #A8923A;
-}
-
-QPushButton[variant="secondary"]:disabled {
-    background-color: #252525;
-    color: #777777;
-}
-
-QPushButton[variant="danger"] {
+QPushButton[variant="sidebar"],
+QPushButton[variant="link"] {
     background-color: transparent;
-    color: #D32F2F;
-    border: 1px solid #6A2A2A;
-    font-weight: 600;
-}
-
-QPushButton[variant="danger"]:hover {
-    background-color: #3A1F23;
-    border: 1px solid #D32F2F;
-}
-
-QPushButton[variant="danger"]:disabled {
-    background-color: #252525;
-    color: #777777;
-    border: 1px solid #3A3A3A;
+    border-color: transparent;
 }
 
 QPushButton[variant="sidebar"] {
-    background-color: transparent;
     color: #B0B0B0;
-    border: 1px solid transparent;
     text-align: left;
     padding: 9px 12px;
-    font-weight: 600;
 }
 
-QPushButton[variant="sidebar"]:hover {
-    background-color: #3A3410;
-    color: #EAEAEA;
-}
-
-QPushButton[variant="sidebar"]:focus {
-    border-color: #F6D000;
+QPushButton[variant="link"] {
+    color: #F6D000;
+    padding: 2px 4px;
 }
 
 QPushButton#settingsButton[compact="true"] {
     min-height: 36px;
     padding: 0;
     text-align: center;
+}
+
+QPushButton:enabled:hover,
+QPushButton:enabled:focus {
+    background-color: #3A3410;
+    border-color: #A8923A;
+    color: #EAEAEA;
+}
+
+QPushButton:enabled:pressed {
+    background-color: #474021;
+    border-color: #F6D000;
+}
+
+QPushButton[variant="danger"] {
+    color: #FF8385;
+    border-color: #6A2A2A;
+}
+
+QPushButton[variant="danger"]:hover,
+QPushButton[variant="danger"]:focus {
+    background-color: #3A1F23;
+    border-color: #D32F2F;
+}
+
+QPushButton:disabled,
+QPushButton[variant="danger"]:disabled {
+    background-color: #252525;
+    border-color: #3A3A3A;
+    color: #777777;
 }
 
 QTableView, QTableWidget {
@@ -479,18 +454,6 @@ QLabel[styleRole="MetricValue"] {
     font-family: "IBM Plex Mono", monospace;
     font-size: 21px;
     font-weight: 600;
-}
-
-QPushButton[variant="link"] {
-    background-color: transparent;
-    color: #F6D000;
-    border: none;
-    padding: 2px 4px;
-    font-weight: 600;
-}
-
-QPushButton[variant="link"]:hover {
-    color: #FFFFFF;
 }
 
 QTableWidget#RecentTable {

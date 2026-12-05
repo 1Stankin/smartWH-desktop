@@ -42,6 +42,7 @@
        </item>
        <item>
         <widget class="QLabel" name="PageSubtitle">
+         <property name="wordWrap"><bool>true</bool></property>
          <property name="text">
           <string>Очередь операций склада. Выполнение подтверждается на сервере.</string>
          </property>
