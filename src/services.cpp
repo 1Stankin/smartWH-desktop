@@ -74,6 +74,41 @@ void WarehouseService::loadProducts()
     loadProductsPage(generation, 0);
 }
 
+void WarehouseService::importDataset(const QByteArray &body, const QByteArray &contentType)
+{
+    const quint64 generation = m_api->serverGeneration();
+    QNetworkReply *reply = m_api->post(QStringLiteral("dataset/import"), body, contentType);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation] {
+        reply->deleteLater();
+        if (generation != m_api->serverGeneration())
+            return;
+        if (!ApiClient::isSuccess(reply)) {
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 404 || status == 405) {
+                emit datasetImportFailed(tr("Сервер не поддерживает загрузку датасетов. Проверьте адрес и версию бэкенда."));
+            } else if (status == 0) {
+                emit datasetImportFailed(tr("Нет ответа сервера. Обновите склад перед повторной загрузкой. %1")
+                                             .arg(ApiClient::errorMessage(reply)));
+            } else {
+                emit datasetImportFailed(ApiClient::errorMessage(reply));
+            }
+            return;
+        }
+
+        const QJsonObject result = JsonCodec::objectFromPayload(reply->readAll(), nullptr, nullptr);
+        const int cells = result.value(QStringLiteral("cells")).toInt(-1);
+        const int products = result.value(QStringLiteral("products")).toInt(-1);
+        const int stockRows = result.value(QStringLiteral("stock_rows")).toInt(-1);
+        const int units = result.value(QStringLiteral("units")).toInt(-1);
+        if (!result.value(QStringLiteral("ok")).toBool() || cells < 0 || products < 0
+            || stockRows < 0 || units < 0 || result.value(QStringLiteral("reset_token")).toString().isEmpty()) {
+            emit datasetImportFailed(tr("Сервер не вернул результат импорта. Обновите склад перед повторной загрузкой."));
+            return;
+        }
+        emit datasetImported(cells, products, stockRows, units);
+    });
+}
+
 void WarehouseService::loadProductsPage(quint64 generation, int offset)
 {
     constexpr int pageSize = 500;

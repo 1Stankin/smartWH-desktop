@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -46,12 +47,26 @@ public:
             connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
             connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
                 const QByteArray request = socket->peek(socket->bytesAvailable());
-                if (!request.contains("\r\n\r\n"))
+                const int headerEnd = request.indexOf("\r\n\r\n");
+                if (headerEnd < 0)
+                    return;
+                int contentLength = 0;
+                for (const auto &line : request.left(headerEnd).split('\n')) {
+                    if (line.toLower().startsWith("content-length:"))
+                        contentLength = line.mid(sizeof("content-length:") - 1).trimmed().toInt();
+                }
+                if (request.size() - headerEnd - 4 < contentLength)
                     return;
                 socket->readAll();
                 const QUrl url = QUrl::fromEncoded(request.split(' ').value(1));
                 ++requests[url.path()];
-                if (url.path() == QStringLiteral("/state")) {
+                if (request.startsWith("POST /dataset/import ")) {
+                    uploadedDataset = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
+                    quantity = 12;
+                    taskVisible = false;
+                    reply(socket, QJsonObject{{"ok", true}, {"cells", 1}, {"products", 1},
+                                              {"stock_rows", 1}, {"units", 12}, {"reset_token", "new"}});
+                } else if (url.path() == QStringLiteral("/state")) {
                     if (holdState) {
                         pendingState = socket;
                         return;
@@ -121,6 +136,7 @@ public:
     int productCount = 1;
     bool taskVisible = true;
     bool alreadyDeleted = false;
+    QJsonObject uploadedDataset;
     QString taskStatus = QStringLiteral("new");
     QString taskSku = QStringLiteral("OLD");
     QHash<QString, int> requests;
@@ -148,6 +164,7 @@ private slots:
     void initTestCase()
     {
         QVERIFY(m_settings.isValid());
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
         QCoreApplication::setOrganizationName(QStringLiteral("SmartWarehouseTest"));
         QCoreApplication::setApplicationName(QStringLiteral("OperatorWorkflow"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -475,6 +492,91 @@ private slots:
         QTRY_COMPARE(table->model()->rowCount(), 0);
         QCOMPARE(server.requests.value(QStringLiteral("/tasks/1")), 1);
         QVERIFY(!remove->isEnabled());
+    }
+
+    void importFromOneCsvReplacesWarehouseOnlyAfterConfirmation()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QMap<QString, QString> files = {
+            {"locations.csv", "location_id,zone,aisle,rack,level,capacity_units,location_type\nA-1-1,A,1,1,1,50,PICK_FACE\n"},
+            {"products.csv", "sku,product_name,category,unit,barcode\nSKU-0,Товар,Прочее,шт.,2000000000015\n"},
+            {"inventory_initial.csv", "sku,location_id,quantity,lot,updated_at\nSKU-0,A-1-1,12,,\n"}
+        };
+        for (auto it = files.cbegin(); it != files.cend(); ++it) {
+            QFile file(directory.filePath(it.key()));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const auto payload = QByteArray::fromHex("efbbbf") + it.value().toUtf8();
+            QCOMPARE(file.write(payload), qint64(payload.size()));
+        }
+
+        WarehouseServer server;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+        auto *importButton = window.findChild<QPushButton *>(QStringLiteral("importDatasetButton"));
+        auto *products = window.findChild<QTableView *>(QStringLiteral("ProductsTable"));
+        auto *tasks = window.findChild<QTableView *>(QStringLiteral("TasksTable"));
+        QVERIFY(importButton && products && tasks);
+        QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("7 шт."));
+        QTRY_COMPARE(tasks->model()->rowCount(), 1);
+        for (bool approve : {false, true}) {
+            bool fileChosen = false;
+            bool confirmationSeen = false;
+            QString dialogMessage;
+            QTimer advance;
+            connect(&advance, &QTimer::timeout, &window, [&] {
+                auto *modal = QApplication::activeModalWidget();
+                if (auto *picker = qobject_cast<QFileDialog *>(modal)) {
+                    if (fileChosen)
+                        return;
+                    auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
+                    if (!name) {
+                        picker->reject();
+                        return;
+                    }
+                    name->setText(directory.filePath(QStringLiteral("products.csv")));
+                    fileChosen = true;
+                    QMetaObject::invokeMethod(picker, "accept", Qt::QueuedConnection);
+                } else if (auto *box = qobject_cast<QMessageBox *>(modal)) {
+                    dialogMessage = box->text() + " " + box->informativeText();
+                    if (box->objectName() == QStringLiteral("datasetImportConfirmation")) {
+                        confirmationSeen = true;
+                        if (auto *answer = box->button(approve ? QMessageBox::Yes : QMessageBox::Cancel)) {
+                            answer->click();
+                            return;
+                        }
+                    }
+                    box->reject();
+                }
+            });
+            QTimer::singleShot(5000, &advance, [] {
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                    dialog->reject();
+            });
+            advance.start(20);
+            importButton->click();
+            QVERIFY2(fileChosen, "The file chooser was not shown.");
+            QVERIFY2(confirmationSeen, qPrintable(dialogMessage));
+            if (!approve) {
+                QCOMPARE(server.requests.value("/dataset/import"), 0);
+                QCOMPARE(tasks->model()->rowCount(), 1);
+            } else {
+                QTRY_COMPARE(tasks->model()->rowCount(), 0);
+                QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("12 шт."));
+            }
+        }
+        QCOMPARE(server.requests.value("/dataset/import"), 1);
+        const auto csv = server.uploadedDataset.value("csv").toObject();
+        QCOMPARE(csv.size(), files.size());
+        for (auto it = files.cbegin(); it != files.cend(); ++it)
+            QCOMPARE(csv.value(it.key()).toString(), it.value());
+        for (const auto &endpoint : {"state", "products", "tasks", "log"})
+            QVERIFY(server.requests.value(QStringLiteral("/") + endpoint) >= 2);
     }
 
     void switchingServerDiscardsDelayedPreviousSnapshot()

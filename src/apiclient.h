@@ -20,11 +20,13 @@ public:
     QNetworkReply *get(const QString &path, const QUrlQuery &query = QUrlQuery());
     QNetworkReply *post(const QString &path, const QJsonObject &body);
     QNetworkReply *post(const QString &path, const QJsonArray &body);
+    QNetworkReply *post(const QString &path, const QByteArray &body, const QByteArray &contentType);
     QNetworkReply *patch(const QString &path, const QJsonObject &body);
 
     QNetworkReply *deleteResource(const QString &path);
 
     quint64 serverGeneration() const { return m_serverGeneration; }
+    void invalidateWarehouseRequests() { ++m_serverGeneration; }
     static bool isSuccess(QNetworkReply *reply);
     static QString errorMessage(QNetworkReply *reply);
 

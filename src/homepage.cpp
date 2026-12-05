@@ -95,6 +95,7 @@ HomePage::HomePage(QWidget *parent)
     header->setSectionResizeMode(2, QHeaderView::Stretch);
 
     connect(m_ui->refreshAllButton, &QPushButton::clicked, this, &HomePage::refreshRequested);
+    connect(m_ui->importDatasetButton, &QPushButton::clicked, this, &HomePage::importDatasetRequested);
     connect(m_ui->viewJournalButton, &QPushButton::clicked, this, &HomePage::journalRequested);
     connect(&Theme::instance(), &Theme::changed, this, &HomePage::updateIcons);
 
@@ -104,6 +105,12 @@ HomePage::HomePage(QWidget *parent)
 }
 
 HomePage::~HomePage() = default;
+
+void HomePage::setImportBusy(bool busy)
+{
+    m_ui->importDatasetButton->setEnabled(!busy);
+    m_ui->importDatasetButton->setText(busy ? tr("Загрузка…") : tr("Загрузить датасет…"));
+}
 
 void HomePage::resizeEvent(QResizeEvent *event)
 {

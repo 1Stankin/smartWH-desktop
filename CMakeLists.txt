@@ -31,6 +31,8 @@ set(PROJECT_SOURCES
     src/jsoncodec.cpp
     src/appconfig.h
     src/appconfig.cpp
+    src/datasetfile.h
+    src/datasetfile.cpp
     src/apiclient.h
     src/apiclient.cpp
     src/theme.h

@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "apiclient.h"
 #include "appconfig.h"
+#include "datasetfile.h"
 #include "dialogs.h"
 #include "domain.h"
 #include "homepage.h"
@@ -15,6 +16,9 @@
 
 #include <QAbstractButton>
 #include <QDialog>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QStyle>
 
@@ -85,6 +89,21 @@ void MainController::connectSignals()
         m_productsPage->setSearchQuery(query);
     });
     connect(m_homePage, &HomePage::refreshRequested, this, &MainController::loadAll);
+    connect(m_homePage, &HomePage::importDatasetRequested, this, &MainController::selectDataset);
+    connect(m_warehouse, &WarehouseService::datasetImported, this,
+            [this](int cells, int products, int stockRows, int units) {
+                m_homePage->setImportBusy(false);
+                m_api->invalidateWarehouseRequests();
+                m_serverGeneration = m_api->serverGeneration();
+                clearWarehouse();
+                loadAll();
+                m_window->showStatusMessage(tr("Датасет загружен. Ячеек: %1, товаров: %2, строк остатков: %3, единиц: %4.")
+                                                .arg(cells).arg(products).arg(stockRows).arg(units), 12000);
+            });
+    connect(m_warehouse, &WarehouseService::datasetImportFailed, this, [this](const QString &message) {
+        m_homePage->setImportBusy(false);
+        showOperationError(tr("Ошибка загрузки датасета"), message);
+    });
     connect(m_homePage, &HomePage::journalRequested, this, [this] {
         m_window->setCurrentPage(4);
     });
@@ -313,6 +332,9 @@ void MainController::connectSignals()
     connect(m_config, &AppConfig::changed, this, [this] {
         if (m_serverGeneration != m_api->serverGeneration()) {
             m_serverGeneration = m_api->serverGeneration();
+            m_homePage->setImportBusy(false);
+            m_window->setConnectionState(false);
+            m_homePage->setConnectionState(false);
             clearWarehouse();
         }
         m_lastError.clear();
@@ -333,8 +355,6 @@ void MainController::loadAll()
 
 void MainController::clearWarehouse()
 {
-    m_window->setConnectionState(false);
-    m_homePage->setConnectionState(false);
     m_stateReady = false;
     m_productsReady = false;
     m_selectedProductSku.clear();
@@ -362,6 +382,45 @@ void MainController::clearWarehouse()
     m_journalPage->setSummary(0);
     m_homePage->setRecentOperations({});
     updateHomeMetrics();
+}
+
+void MainController::selectDataset()
+{
+    const quint64 generation = m_api->serverGeneration();
+    QFileDialog picker(m_window, tr("Выберите датасет или один из CSV-файлов набора"));
+    picker.setObjectName(QStringLiteral("datasetFileDialog"));
+    picker.setFileMode(QFileDialog::ExistingFile);
+    picker.setNameFilter(tr("Датасеты (*.json *.zip locations.csv products.csv inventory_initial.csv)"));
+    if (picker.exec() != QDialog::Accepted || generation != m_api->serverGeneration())
+        return;
+
+    const QString path = picker.selectedFiles().value(0);
+    if (path.isEmpty())
+        return;
+    QString error;
+    const auto file = readDatasetFile(path, error);
+    if (!file) {
+        showOperationError(tr("Ошибка чтения датасета"), error);
+        return;
+    }
+
+    const QFileInfo selected(path);
+    const QString label = selected.suffix().compare(QStringLiteral("csv"), Qt::CaseInsensitive) == 0
+        ? QDir::toNativeSeparators(selected.absoluteFilePath()) : selected.fileName();
+    QMessageBox confirm(QMessageBox::Question, tr("Загрузка датасета"),
+                        tr("Загрузить набор «%1»?").arg(label),
+                        QMessageBox::Yes | QMessageBox::Cancel, m_window);
+    confirm.setObjectName(QStringLiteral("datasetImportConfirmation"));
+    confirm.setTextFormat(Qt::PlainText);
+    confirm.setInformativeText(tr("На сервере %1 ячейки, товары и остатки будут заменены. "
+                                  "Текущие задания и журнал операций будут очищены.").arg(m_config->baseUrl()));
+    confirm.setDefaultButton(QMessageBox::Cancel);
+    confirm.button(QMessageBox::Yes)->setText(tr("Загрузить"));
+    confirm.button(QMessageBox::Cancel)->setText(tr("Отмена"));
+    if (confirm.exec() != QMessageBox::Yes || generation != m_api->serverGeneration())
+        return;
+    m_homePage->setImportBusy(true);
+    m_warehouse->importDataset(file->payload, file->contentType);
 }
 
 void MainController::refreshProducts()

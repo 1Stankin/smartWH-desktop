@@ -69,6 +69,19 @@
       </spacer>
      </item>
      <item>
+      <widget class="QPushButton" name="importDatasetButton">
+       <property name="text">
+        <string>Загрузить датасет…</string>
+       </property>
+       <property name="toolTip">
+        <string>Выберите JSON, ZIP или один из трёх CSV-файлов набора</string>
+       </property>
+       <property name="variant" stdset="0">
+        <string notr="true">secondary</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="refreshAllButton">
        <property name="text">
         <string>Обновить</string>

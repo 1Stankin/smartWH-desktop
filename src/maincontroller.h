@@ -37,6 +37,7 @@ private:
     void connectSignals();
     void loadAll();
     void clearWarehouse();
+    void selectDataset();
     void refreshProducts();
     void applyProductFilter(const QString &query);
     void applyTaskFilter();
