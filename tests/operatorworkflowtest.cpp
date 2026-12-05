@@ -4,6 +4,7 @@
 #include "maincontroller.h"
 #include "mainwindow.h"
 #include "mappage.h"
+#include "services.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -40,6 +41,7 @@ public:
                     return;
                 socket->readAll();
                 const QUrl url = QUrl::fromEncoded(request.split(' ').value(1));
+                ++requests[url.path()];
                 if (url.path() == QStringLiteral("/state")) {
                     if (holdState) {
                         pendingState = socket;
@@ -60,6 +62,9 @@ public:
                 } else if (url.path() == QStringLiteral("/tasks")) {
                     reply(socket, QJsonObject{{"tasks", QJsonArray{QJsonObject{
                         {"id", 1}, {"status", "new"}, {"sku", taskSku}, {"qty", 1}}}}});
+                } else if (url.path() == QStringLiteral("/tasks/1/confirm")) {
+                    --quantity;
+                    reply(socket, QJsonObject{{"ok", true}, {"moved", 1}});
                 } else if (url.path() == QStringLiteral("/placement/suggest")) {
                     if (QUrlQuery(url).queryItemValue(QStringLiteral("qty")) == QStringLiteral("1")) {
                         pendingSuggestion = socket;
@@ -77,9 +82,14 @@ public:
 
     void replyState(QTcpSocket *socket) const
     {
-        const QJsonObject stock{{"sku", "SKU-0"}, {"qty", quantity}};
+        replyState(socket, quantity);
+    }
+
+    void replyState(QTcpSocket *socket, int stockQuantity) const
+    {
+        const QJsonObject stock{{"sku", "SKU-0"}, {"qty", stockQuantity}};
         const QJsonObject cell{{"address", "A-1-1"}, {"zone", "A"}, {"row", 1}, {"col", 1},
-                               {"capacity", 50}, {"total", quantity}, {"rows", QJsonArray{stock}}};
+                               {"capacity", 50}, {"total", stockQuantity}, {"rows", QJsonArray{stock}}};
         reply(socket, QJsonObject{{"cells", QJsonArray{cell}}});
     }
 
@@ -93,6 +103,7 @@ public:
     int quantity = 7;
     int productCount = 1;
     QString taskSku = QStringLiteral("OLD");
+    QHash<QString, int> requests;
     QList<int> offsets;
     QPointer<QTcpSocket> pendingState;
     QPointer<QTcpSocket> pendingSuggestion;
@@ -163,7 +174,7 @@ private slots:
         QVERIFY(map);
         QTRY_COMPARE(products->model()->rowCount(), 501);
         QCOMPARE(server.offsets, (QList<int>{0, 500}));
-        QCOMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("7 шт."));
+        QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("7 шт."));
 
         window.setCurrentPage(1);
         search->setText(QStringLiteral("Редкая категория"));
@@ -265,6 +276,54 @@ private slots:
             QVERIFY(oldResponseClosed.wait());
         QTest::qWait(100);
         QCOMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("12 шт."));
+    }
+
+    void refreshIsOnDemandAndUpdatesAfterConfirmation()
+    {
+        WarehouseServer server;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        config.save();
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+
+        auto *products = window.findChild<QTableView *>(QStringLiteral("ProductsTable"));
+        auto *refresh = window.findChild<QPushButton *>(QStringLiteral("refreshAllButton"));
+        auto *tasks = controller.findChild<TaskService *>();
+        QVERIFY(products);
+        QVERIFY(refresh);
+        QVERIFY(tasks);
+        QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("7 шт."));
+        QTRY_COMPARE(server.requests.size(), 4);
+        const auto initialRequests = server.requests;
+
+        for (int page : {1, 2, 3, 4, 0})
+            window.setCurrentPage(page);
+        QTest::qWait(11000);
+        QCOMPARE(server.requests, initialRequests);
+
+        server.holdState = true;
+        refresh->click();
+        QTRY_VERIFY(server.pendingState);
+        QTRY_COMPARE(server.requests.value(QStringLiteral("/log")), 2);
+        QTRY_COMPARE(server.requests.value(QStringLiteral("/products")), 2);
+        QTRY_COMPARE(server.requests.value(QStringLiteral("/tasks")), 2);
+        QCOMPARE(server.requests.value(QStringLiteral("/state")), 2);
+
+        tasks->confirmTask(QStringLiteral("1"), {}, 1);
+        QTRY_COMPARE(server.requests.value(QStringLiteral("/tasks/1/confirm")), 1);
+        QTRY_COMPARE(server.requests.value(QStringLiteral("/tasks")), 3);
+        QTRY_COMPARE(server.requests.value(QStringLiteral("/log")), 3);
+        QCOMPARE(server.requests.value(QStringLiteral("/state")), 2);
+        QCOMPARE(server.requests.value(QStringLiteral("/products")), 2);
+
+        server.holdState = false;
+        server.replyState(server.pendingState, 7);
+        QTRY_COMPARE(server.requests.value(QStringLiteral("/state")), 3);
+        QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("6 шт."));
     }
 
 private:

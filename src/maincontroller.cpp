@@ -15,7 +15,6 @@
 #include <QAbstractButton>
 #include <QDialog>
 #include <QMessageBox>
-#include <QTimer>
 
 #include <algorithm>
 
@@ -37,39 +36,6 @@ MainController::MainController(AppConfig *config, MainWindow *window, QObject *p
 
     buildUi();
     connectSignals();
-
-    m_stateTimer = new QTimer(this);
-    m_stateTimer->setTimerType(Qt::VeryCoarseTimer);
-    m_stateTimer->setInterval(10000);
-    connect(m_stateTimer, &QTimer::timeout, this, [this] {
-        if (m_window->isMinimized())
-            return;
-        if (m_currentPage == 0 || m_currentPage == 1 || m_currentPage == 2) {
-            m_warehouse->loadState();
-            if (!m_productsReady)
-                refreshProducts();
-        }
-    });
-
-    m_taskTimer = new QTimer(this);
-    m_taskTimer->setTimerType(Qt::VeryCoarseTimer);
-    m_taskTimer->setInterval(20000);
-    connect(m_taskTimer, &QTimer::timeout, this, [this] {
-        if (m_window->isMinimized())
-            return;
-        if (m_currentPage == 0 || m_currentPage == 3)
-            m_tasksService->loadTasks();
-    });
-
-    m_logTimer = new QTimer(this);
-    m_logTimer->setTimerType(Qt::VeryCoarseTimer);
-    m_logTimer->setInterval(45000);
-    connect(m_logTimer, &QTimer::timeout, this, [this] {
-        if (m_window->isMinimized())
-            return;
-        if (m_currentPage == 0 || m_currentPage == 4)
-            m_logService->loadLog();
-    });
 }
 
 void MainController::start()
@@ -78,7 +44,6 @@ void MainController::start()
     m_window->setServerAddress(m_config->baseUrl());
     m_window->showStatusMessage(tr("Подключение к %1").arg(m_config->baseUrl()), 4000);
     loadAll();
-    startPolling();
 }
 
 void MainController::buildUi()
@@ -113,14 +78,11 @@ void MainController::connectSignals()
     });
     connect(m_window, &MainWindow::settingsRequested,
             this, &MainController::openSettings);
-    connect(m_window, &MainWindow::currentPageChanged, this, [this](int index) {
-        m_currentPage = index;
-        refreshCurrentPage(index);
-    });
     connect(m_window, &MainWindow::globalSearchRequested, this, [this](const QString &query) {
         m_window->setCurrentPage(1);
         m_productsPage->setSearchQuery(query);
     });
+    connect(m_homePage, &HomePage::refreshRequested, this, &MainController::loadAll);
     connect(m_homePage, &HomePage::journalRequested, this, [this] {
         m_window->setCurrentPage(4);
     });
@@ -171,7 +133,11 @@ void MainController::connectSignals()
         openTaskDialog(preset, available);
     });
 
-    connect(m_mapPage, &MapPage::refreshRequested, m_warehouse, &WarehouseService::loadState);
+    connect(m_mapPage, &MapPage::refreshRequested, this, [this] {
+        m_warehouse->loadState();
+        if (!m_productsReady)
+            m_warehouse->loadProducts();
+    });
     connect(m_mapPage, &MapPage::cellSelected, this, [this](const QString &address) {
         m_selectedCell = m_mapModel->cellByAddress(address);
         m_mapPage->setSelectedCell(m_selectedCell);
@@ -226,8 +192,9 @@ void MainController::connectSignals()
             this, &MainController::openConfirmDialog);
     connect(m_tasksPage, &TasksPage::cancelRequested,
             this, &MainController::cancelTask);
-    connect(m_journalPage, &JournalPage::refreshRequested,
-            this, &MainController::refreshLog);
+    connect(m_journalPage, &JournalPage::refreshRequested, this, [this] {
+        m_logService->loadLog();
+    });
 
     connect(m_warehouse, &WarehouseService::stateLoaded, this, [this](const WarehouseMap &map) {
         m_stateReady = true;
@@ -285,7 +252,7 @@ void MainController::connectSignals()
         m_window->showStatusMessage(
             task.id.isEmpty() ? tr("Задание создано")
                               : tr("Задание #%1 создано").arg(task.id), 5000);
-        refreshTasks();
+        m_tasksService->loadTasks(RefreshMode::AfterMutation);
     });
     connect(m_tasksService, &TaskService::taskConfirmed, this,
             [this](const QString &taskId, int moved, bool alreadyDone, const QString &message) {
@@ -297,13 +264,9 @@ void MainController::connectSignals()
                     m_window->showStatusMessage(
                         tr("Операция выполнена: %1 ед.").arg(moved), 5000);
                 }
-                refreshTasks();
-                if (m_currentPage == 0 || m_currentPage == 1 || m_currentPage == 2)
-                    m_warehouse->loadState();
-                if (m_currentPage == 0 || m_currentPage == 4)
-                    refreshLog();
-                if (m_currentPage == 0 || m_currentPage == 1)
-                    refreshProducts();
+                m_tasksService->loadTasks(RefreshMode::AfterMutation);
+                m_warehouse->loadState(RefreshMode::AfterMutation);
+                m_logService->loadLog(RefreshMode::AfterMutation);
             });
     connect(m_tasksService, &TaskService::taskCancelled, this,
             [this](const QString &taskId, bool already, const QString &message) {
@@ -314,7 +277,7 @@ void MainController::connectSignals()
                 } else {
                     m_window->showStatusMessage(tr("Задание отменено"), 5000);
                 }
-                refreshTasks();
+                m_tasksService->loadTasks(RefreshMode::AfterMutation);
             });
 
     connect(m_logService, &LogService::logLoaded, this,
@@ -346,34 +309,6 @@ void MainController::connectSignals()
         m_window->showStatusMessage(tr("Настройки сохранены, обновляю данные"), 4000);
         loadAll();
     });
-}
-
-void MainController::startPolling()
-{
-    m_stateTimer->start();
-    m_taskTimer->start();
-    m_logTimer->start();
-}
-
-void MainController::refreshCurrentPage(int index)
-{
-    switch (index) {
-    case 1:
-        m_warehouse->loadState();
-        m_warehouse->loadProducts();
-        break;
-    case 2:
-        m_warehouse->loadState();
-        break;
-    case 3:
-        m_tasksService->loadTasks();
-        break;
-    case 4:
-        m_logService->loadLog();
-        break;
-    default:
-        break;
-    }
 }
 
 void MainController::loadAll()
@@ -419,6 +354,7 @@ void MainController::clearWarehouse()
 
 void MainController::refreshProducts()
 {
+    m_warehouse->loadState();
     m_warehouse->loadProducts();
 }
 
@@ -458,11 +394,6 @@ void MainController::applyProductFilter(const QString &query)
     }
 }
 
-void MainController::refreshTasks()
-{
-    m_tasksService->loadTasks();
-}
-
 void MainController::applyTaskFilter()
 {
     QList<Task> filtered;
@@ -488,11 +419,6 @@ void MainController::updateHomeMetrics()
 {
     m_homePage->setMetrics(m_productCount, m_cellCount, m_occupiedCount,
                            m_newTaskCount, m_logCount, m_stockUnits, m_stockCapacity);
-}
-
-void MainController::refreshLog()
-{
-    m_logService->loadLog();
 }
 
 void MainController::updateStockForProduct(const QString &sku)

@@ -92,6 +92,7 @@ HomePage::HomePage(QWidget *parent)
     header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(2, QHeaderView::Stretch);
 
+    connect(m_ui->refreshAllButton, &QPushButton::clicked, this, &HomePage::refreshRequested);
     connect(m_ui->viewJournalButton, &QPushButton::clicked, this, &HomePage::journalRequested);
     connect(&Theme::instance(), &Theme::changed, this, &HomePage::updateIcons);
 
@@ -144,10 +145,10 @@ void HomePage::setConnectionState(bool online)
     banner->style()->unpolish(banner);
     banner->style()->polish(banner);
 
-    m_ui->StatusTitle->setText(online ? tr("Склад работает в штатном режиме")
+    m_ui->StatusTitle->setText(online ? tr("Сервер ответил на последний запрос")
                                   : tr("Нет связи с сервером"));
-    m_ui->StatusSubtitle->setText(online ? tr("Данные обновляются автоматически")
-                                     : tr("Проверьте адрес сервера в настройках"));
+    m_ui->StatusSubtitle->setText(online ? tr("Для загрузки свежих данных нажмите «Обновить»")
+                                     : tr("Проверьте адрес сервера и нажмите «Обновить»"));
 }
 
 void HomePage::updateIcons()

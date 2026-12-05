@@ -24,12 +24,16 @@ WarehouseService::WarehouseService(ApiClient *api, QObject *parent)
 {
 }
 
-void WarehouseService::loadState()
+void WarehouseService::loadState(RefreshMode mode)
 {
     const quint64 generation = m_api->serverGeneration();
-    if (m_stateLoading == generation)
+    if (m_stateLoading == generation) {
+        if (mode == RefreshMode::AfterMutation)
+            m_stateRefreshPending = true;
         return;
+    }
     m_stateLoading = generation;
+    m_stateRefreshPending = false;
 
     QNetworkReply *reply = m_api->get(QStringLiteral("state"));
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation] {
@@ -37,6 +41,10 @@ void WarehouseService::loadState()
         if (generation != m_api->serverGeneration())
             return;
         m_stateLoading.reset();
+        if (m_stateRefreshPending) {
+            loadState();
+            return;
+        }
         if (!ApiClient::isSuccess(reply)) {
             emit requestFailed(tr("Не удалось получить состояние склада"),
                                ApiClient::errorMessage(reply));
@@ -128,23 +136,27 @@ TaskService::TaskService(ApiClient *api, QObject *parent)
 {
 }
 
-void TaskService::loadTasks(const QString &statusKey)
+void TaskService::loadTasks(RefreshMode mode)
 {
     const quint64 generation = m_api->serverGeneration();
-    if (m_tasksLoading == generation)
+    if (m_tasksLoading == generation) {
+        if (mode == RefreshMode::AfterMutation)
+            m_tasksRefreshPending = true;
         return;
+    }
     m_tasksLoading = generation;
+    m_tasksRefreshPending = false;
 
-    QUrlQuery query;
-    if (!statusKey.isEmpty())
-        query.addQueryItem(QStringLiteral("status"), statusKey);
-
-    QNetworkReply *reply = m_api->get(QStringLiteral("tasks"), query);
+    QNetworkReply *reply = m_api->get(QStringLiteral("tasks"));
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
             return;
         m_tasksLoading.reset();
+        if (m_tasksRefreshPending) {
+            loadTasks();
+            return;
+        }
         if (!ApiClient::isSuccess(reply)) {
             emit requestFailed(tr("Не удалось загрузить задания"), ApiClient::errorMessage(reply));
             return;
@@ -278,21 +290,29 @@ LogService::LogService(ApiClient *api, QObject *parent)
 {
 }
 
-void LogService::loadLog(int limit)
+void LogService::loadLog(RefreshMode mode)
 {
     const quint64 generation = m_api->serverGeneration();
-    if (m_logLoading == generation)
+    if (m_logLoading == generation) {
+        if (mode == RefreshMode::AfterMutation)
+            m_logRefreshPending = true;
         return;
+    }
     m_logLoading = generation;
+    m_logRefreshPending = false;
 
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("limit"), QString::number(limit));
+    query.addQueryItem(QStringLiteral("limit"), QStringLiteral("100"));
     QNetworkReply *reply = m_api->get(QStringLiteral("log"), query);
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
             return;
         m_logLoading.reset();
+        if (m_logRefreshPending) {
+            loadLog();
+            return;
+        }
         if (!ApiClient::isSuccess(reply)) {
             emit requestFailed(tr("Не удалось загрузить журнал"), ApiClient::errorMessage(reply));
             return;
