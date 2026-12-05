@@ -68,31 +68,10 @@ MainWindow::MainWindow(QWidget *parent)
     settingsButton->setIconSize(QSize(18, 18));
     m_settingsButton = settingsButton;
 
-    auto *profile = new QFrame(sidebar);
-    profile->setObjectName(QStringLiteral("ProfileCard"));
-    auto *profileLayout = new QHBoxLayout(profile);
-    profileLayout->setContentsMargins(10, 10, 10, 10);
-    profileLayout->setSpacing(10);
-    auto *avatar = new QLabel(tr("ОП"), profile);
-    avatar->setObjectName(QStringLiteral("ProfileAvatar"));
-    avatar->setAlignment(Qt::AlignCenter);
-    avatar->setFixedSize(34, 34);
-    auto *profileText = new QVBoxLayout;
-    profileText->setSpacing(1);
-    auto *profileName = new QLabel(tr("Оператор"), profile);
-    profileName->setObjectName(QStringLiteral("ProfileName"));
-    auto *profileRole = new QLabel(tr("Склад №1"), profile);
-    profileRole->setObjectName(QStringLiteral("ProfileRole"));
-    profileText->addWidget(profileName);
-    profileText->addWidget(profileRole);
-    profileLayout->addWidget(avatar);
-    profileLayout->addLayout(profileText, 1);
-
     sidebarLayout->addLayout(brandRow);
     sidebarLayout->addSpacing(18);
     sidebarLayout->addWidget(m_navigation, 1);
     sidebarLayout->addWidget(settingsButton);
-    sidebarLayout->addWidget(profile);
 
     auto *content = new QWidget(central);
     auto *contentLayout = new QVBoxLayout(content);
