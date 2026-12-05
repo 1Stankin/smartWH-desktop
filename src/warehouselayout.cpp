@@ -347,6 +347,27 @@ MapLayout WarehouseLayoutEngine::build(const WarehouseMap &map,
             }
         }
 
+        // A zone/aisle can continue on the next row. Center each caption over
+        // the contiguous banks it describes on this row, using one baseline.
+        const auto &row = bankRows.at(rowIndex);
+        for (int first = 0; first < row.size();) {
+            const LayoutBank &start = banks.at(row.at(first));
+            int end = first + 1;
+            while (end < row.size() && banks.at(row.at(end)).zone == start.zone
+                   && banks.at(row.at(end)).aisle == start.aisle)
+                ++end;
+
+            const qreal left = start.rect.left();
+            const qreal right = banks.at(row.at(end - 1)).rect.right();
+            LayoutLabel label;
+            label.zone = start.zone;
+            label.aisle = start.aisle;
+            label.anchor = QPointF((left + right) / 2, currentY - 0.20);
+            label.maxWidth = right - left + kBankGapX - 0.12;
+            layout.labels.append(label);
+            first = end;
+        }
+
         for (int columnIndex = 0; columnIndex + 1 < bankRows.at(rowIndex).size(); ++columnIndex) {
             const qreal x = kRoomMarginX + columnIndex * (bankWidth + kBankGapX)
                 + bankWidth + 0.12;
@@ -357,37 +378,6 @@ MapLayout WarehouseLayoutEngine::build(const WarehouseMap &map,
         currentY += rowHeight + kBankGapY;
     }
 
-    struct GroupPosition {
-        qreal centerX = 0;
-        int count = 0;
-        qreal topY = 0;
-        bool initialized = false;
-    };
-    QHash<QString, GroupPosition> positions;
-    for (const LayoutBank &bank : banks) {
-        const QString key = bank.zone + QLatin1Char('\n') + bank.aisle;
-        GroupPosition &position = positions[key];
-        position.centerX += bank.rect.center().x();
-        position.count += 1;
-        const qreal top = bank.rect.top();
-        position.topY = position.initialized ? qMin(position.topY, top) : top;
-        position.initialized = true;
-    }
-    for (auto it = positions.constBegin(); it != positions.constEnd(); ++it) {
-        const QStringList parts = it.key().split(QLatin1Char('\n'));
-        LayoutLabel label;
-        label.zone = parts.value(0);
-        label.aisle = parts.value(1);
-        label.anchor = QPointF(it.value().centerX / it.value().count,
-                               it.value().topY - 0.20);
-        layout.labels.append(label);
-    }
-    std::sort(layout.labels.begin(), layout.labels.end(),
-              [](const LayoutLabel &left, const LayoutLabel &right) {
-                  if (left.zone != right.zone)
-                      return naturalLess(left.zone, right.zone);
-                  return naturalLess(left.aisle, right.aisle);
-              });
     layout.banks = banks;
     return layout;
 }

@@ -297,14 +297,15 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
         if (!label.aisle.isEmpty() && label.aisle != QStringLiteral("—"))
             textLabel += tr("  ·  ПРОХОД %1").arg(label.aisle);
         const qreal textWidth = metrics.horizontalAdvance(textLabel);
-        const qreal availableWidth = qMax(1.0, width() - 2 * mapPadding);
+        const qreal availableWidth = qMax(1.0, qMin(label.maxWidth * view.m11(),
+                                                    width() - 2 * mapPadding));
         painter.save();
-        painter.translate(anchor);
+        painter.translate(anchor.x(), anchor.y() - metrics.descent());
         if (textWidth > availableWidth) {
             const qreal scale = availableWidth / textWidth;
             painter.scale(scale, scale);
         }
-        painter.drawText(QPointF(-textWidth / 2, -metrics.descent()), textLabel);
+        painter.drawText(QPointF(-textWidth / 2, 0), textLabel);
         painter.restore();
     }
 }

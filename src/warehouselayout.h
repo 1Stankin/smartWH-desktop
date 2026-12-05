@@ -35,6 +35,7 @@ struct LayoutLabel {
     QString zone;
     QString aisle;
     QPointF anchor;
+    qreal maxWidth = 0;
 };
 
 struct MapLayout {

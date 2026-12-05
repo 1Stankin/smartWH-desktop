@@ -156,6 +156,41 @@ private slots:
         Theme::installStyle();
     }
 
+    void mapLabelsAlignAcrossUnevenBanks()
+    {
+        WarehouseMap map;
+        for (const auto &name : {QStringLiteral("A"), QStringLiteral("B")}) {
+            WarehouseZone zone;
+            zone.name = name;
+            for (int column = 1; column <= 20; ++column) {
+                WarehouseCell cell;
+                cell.zone = name;
+                cell.aisle = 1;
+                cell.column = column;
+                cell.address = QStringLiteral("%1-1-%2").arg(name).arg(column);
+                zone.cells.append(cell);
+            }
+            map.zones.append(zone);
+        }
+
+        const auto overview = WarehouseLayoutEngine::build(map);
+        QCOMPARE(overview.labels.size(), 2);
+        QVERIFY(overview.banks.first().rect.top() != overview.banks.last().rect.top());
+        QCOMPARE(overview.labels.first().anchor.y(), overview.labels.last().anchor.y());
+
+        const auto wrapped = WarehouseLayoutEngine::build(map, 8, 2);
+        QCOMPARE(wrapped.labels.size(), 4);
+        const auto &left = wrapped.labels.at(1);
+        const auto &right = wrapped.labels.at(2);
+        QCOMPARE(left.zone, QStringLiteral("A"));
+        QCOMPARE(right.zone, QStringLiteral("B"));
+        QCOMPARE(left.anchor.y(), right.anchor.y());
+        QCOMPARE(left.anchor.x(), wrapped.banks.at(2).rect.center().x());
+        QCOMPARE(right.anchor.x(), wrapped.banks.at(3).rect.center().x());
+        QVERIFY(wrapped.labels.first().anchor.y() < left.anchor.y());
+        QVERIFY(right.anchor.y() < wrapped.labels.last().anchor.y());
+    }
+
     void mapLabelScalesWithZoom()
     {
         WarehouseZone zone;
