@@ -321,7 +321,7 @@ MapPage::MapPage(QWidget *parent)
     : QWidget(parent)
 {
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(28, 22, 28, 24);
+    root->setContentsMargins(Theme::ContentInset, 22, Theme::ContentInset, 24);
     root->setSpacing(16);
 
     auto *header = new QHBoxLayout;

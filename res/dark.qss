@@ -87,7 +87,11 @@ QLabel#ProfileRole {
 QFrame#TopBar {
     background-color: #1E1E1E;
     border: none;
-    border-bottom: 1px solid #3A3A3A;
+}
+
+QFrame#TopBarDivider {
+    background-color: #3A3A3A;
+    border: none;
 }
 
 QLineEdit#GlobalSearch {

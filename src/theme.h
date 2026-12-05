@@ -10,6 +10,8 @@ class Theme : public QObject
     Q_OBJECT
 
 public:
+    static constexpr int ContentInset = 14;
+
     enum class Mode { Light, Dark };
     enum class Role {
         Background,

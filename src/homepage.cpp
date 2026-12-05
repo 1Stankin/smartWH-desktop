@@ -122,7 +122,7 @@ HomePage::HomePage(QWidget *parent)
     setAttribute(Qt::WA_StyledBackground, true);
     m_tile.load(QStringLiteral(":/assets/BG_Tile.png"));
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(28, 22, 28, 24);
+    root->setContentsMargins(Theme::ContentInset, 22, Theme::ContentInset, 24);
     root->setSpacing(16);
 
     auto *header = new QVBoxLayout;

@@ -77,13 +77,14 @@ MainWindow::MainWindow(QWidget *parent)
     contentLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->setSpacing(0);
 
+    constexpr int topControlHeight = 40;
+    constexpr int topBarInset = Theme::ContentInset;
     auto *topBar = new QFrame(content);
     topBar->setObjectName(QStringLiteral("TopBar"));
-    topBar->setFixedHeight(68);
+    topBar->setFixedHeight(topControlHeight + 2 * topBarInset);
     auto *topLayout = new QHBoxLayout(topBar);
-    topLayout->setContentsMargins(28, 12, 28, 12);
-    topLayout->setSpacing(10);
-    constexpr int topControlHeight = 40;
+    topLayout->setContentsMargins(topBarInset, topBarInset, topBarInset, topBarInset);
+    topLayout->setSpacing(topBarInset);
 
     m_search = new QLineEdit(topBar);
     m_search->setObjectName(QStringLiteral("GlobalSearch"));
@@ -127,7 +128,11 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_stack = new QStackedWidget(content);
     m_stack->setObjectName(QStringLiteral("Content"));
+    auto *topBarDivider = new QFrame(content);
+    topBarDivider->setObjectName(QStringLiteral("TopBarDivider"));
+    topBarDivider->setFixedHeight(1);
     contentLayout->addWidget(topBar);
+    contentLayout->addWidget(topBarDivider);
     contentLayout->addWidget(m_stack, 1);
 
     root->addWidget(sidebar);
