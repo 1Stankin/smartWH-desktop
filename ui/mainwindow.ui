@@ -6,7 +6,7 @@
    <rect><x>0</x><y>0</y><width>1380</width><height>860</height></rect>
   </property>
   <property name="minimumSize">
-   <size><width>1120</width><height>700</height></size>
+   <size><width>760</width><height>480</height></size>
   </property>
   <property name="windowTitle"><string>Smart Warehouse — оператор склада</string></property>
   <widget class="QWidget" name="centralWidget">
@@ -62,8 +62,7 @@
        </item>
        <item>
         <widget class="QListWidget" name="Navigation">
-         <property name="focusPolicy"><enum>Qt::NoFocus</enum></property>
-         <property name="verticalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
+         <property name="accessibleName"><string>Разделы склада</string></property>
          <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
          <property name="iconSize"><size><width>18</width><height>18</height></size></property>
          <property name="spacing"><number>3</number></property>
@@ -72,6 +71,8 @@
        <item>
         <widget class="QPushButton" name="settingsButton">
          <property name="text"><string>Настройки</string></property>
+         <property name="accessibleName"><string>Настройки</string></property>
+         <property name="toolTip"><string>Настройки</string></property>
          <property name="iconSize"><size><width>18</width><height>18</height></size></property>
          <property name="variant" stdset="0"><string notr="true">sidebar</string></property>
         </widget>
@@ -98,9 +99,20 @@
           <property name="bottomMargin"><number>14</number></property>
           <property name="spacing"><number>14</number></property>
           <item>
+           <widget class="QPushButton" name="SidebarToggle">
+            <property name="minimumSize"><size><width>40</width><height>40</height></size></property>
+            <property name="maximumSize"><size><width>40</width><height>40</height></size></property>
+            <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+            <property name="text"><string notr="true">«</string></property>
+            <property name="accessibleName"><string>Свернуть боковую панель</string></property>
+            <property name="variant" stdset="0"><string notr="true">secondary</string></property>
+           </widget>
+          </item>
+          <item>
            <widget class="QLineEdit" name="GlobalSearch">
             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
             <property name="maximumSize"><size><width>520</width><height>40</height></size></property>
+            <property name="accessibleName"><string>Поиск по каталогу товаров</string></property>
             <property name="placeholderText"><string>Поиск товаров, SKU или штрихкода…</string></property>
             <property name="clearButtonEnabled"><bool>true</bool></property>
            </widget>
@@ -189,6 +201,13 @@
    <property name="sizeGripEnabled"><bool>false</bool></property>
   </widget>
  </widget>
+ <tabstops>
+  <tabstop>SidebarToggle</tabstop>
+  <tabstop>Navigation</tabstop>
+  <tabstop>settingsButton</tabstop>
+  <tabstop>GlobalSearch</tabstop>
+  <tabstop>ThemeButton</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

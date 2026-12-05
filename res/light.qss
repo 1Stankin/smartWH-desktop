@@ -36,7 +36,8 @@ QLabel#BrandSubtitle {
 
 QListWidget#Navigation {
     background: transparent;
-    border: none;
+    border: 1px solid transparent;
+    border-radius: 10px;
     outline: 0;
     color: #666666;
     font-size: 14px;
@@ -57,6 +58,10 @@ QListWidget#Navigation::item:selected {
     background-color: #C62828;
     color: #FFFFFF;
     font-weight: 600;
+}
+
+QListWidget#Navigation:focus {
+    border-color: #C62828;
 }
 
 QFrame#ProfileCard {
@@ -99,7 +104,7 @@ QLineEdit#GlobalSearch {
     border: 1px solid #E6E6E6;
     border-radius: 12px;
     padding: 9px 14px;
-    min-width: 320px;
+    min-width: 160px;
 }
 
 QLineEdit#GlobalSearch:focus {
@@ -256,12 +261,18 @@ QPushButton[variant="secondary"] {
     font-weight: 600;
 }
 
-QPushButton#ThemeButton {
+QPushButton#ThemeButton,
+QPushButton#SidebarToggle {
     padding: 0;
     outline: 0;
 }
 
+QPushButton#SidebarToggle {
+    font-size: 20px;
+}
+
 QPushButton[variant="secondary"]:hover,
+QPushButton#SidebarToggle:focus,
 QPushButton#ThemeButton:focus {
     background-color: #FDECEC;
     border: 1px solid #E6B5B5;
@@ -293,7 +304,7 @@ QPushButton[variant="danger"]:disabled {
 QPushButton[variant="sidebar"] {
     background-color: transparent;
     color: #666666;
-    border: none;
+    border: 1px solid transparent;
     text-align: left;
     padding: 9px 12px;
     font-weight: 600;
@@ -302,6 +313,16 @@ QPushButton[variant="sidebar"] {
 QPushButton[variant="sidebar"]:hover {
     background-color: #FDECEC;
     color: #1F1F1F;
+}
+
+QPushButton[variant="sidebar"]:focus {
+    border-color: #C62828;
+}
+
+QPushButton#settingsButton[compact="true"] {
+    min-height: 36px;
+    padding: 0;
+    text-align: center;
 }
 
 QTableView, QTableWidget {

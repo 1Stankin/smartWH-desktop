@@ -49,7 +49,10 @@
           <string notr="true">PageSubtitle</string>
          </property>
          <property name="text">
-          <string>Условная схема стеллажных блоков и проходов. Нажмите на ячейку или наведите курсор для подсказки.</string>
+          <string>Найдите ячейку по адресу или выберите её на плане.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
          </property>
         </widget>
        </item>
@@ -90,7 +93,7 @@
        <property name="styleRole" stdset="0">
         <string notr="true">Card</string>
        </property>
-       <layout class="QVBoxLayout" name="mapCardLayout" stretch="0,1,0">
+       <layout class="QVBoxLayout" name="mapCardLayout" stretch="0,0,0,1,0">
         <property name="spacing">
          <number>10</number>
         </property>
@@ -144,7 +147,56 @@
          </layout>
         </item>
         <item>
+         <layout class="QHBoxLayout" name="mapToolsLayout" stretch="1,0,0,0,0">
+          <item>
+           <widget class="QLineEdit" name="addressSearch">
+            <property name="placeholderText"><string>Адрес ячейки</string></property>
+            <property name="accessibleName"><string>Адрес ячейки</string></property>
+            <property name="clearButtonEnabled"><bool>true</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="findAddressButton">
+            <property name="text"><string>Найти</string></property>
+            <property name="variant" stdset="0"><string notr="true">secondary</string></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="zoomOutButton">
+            <property name="text"><string>−</string></property>
+            <property name="accessibleName"><string>Уменьшить карту</string></property>
+            <property name="toolTip"><string>Уменьшить карту (Ctrl + колесо мыши)</string></property>
+            <property name="variant" stdset="0"><string notr="true">secondary</string></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="zoomInButton">
+            <property name="text"><string>+</string></property>
+            <property name="accessibleName"><string>Увеличить карту</string></property>
+            <property name="toolTip"><string>Увеличить карту (Ctrl + колесо мыши)</string></property>
+            <property name="variant" stdset="0"><string notr="true">secondary</string></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="resetViewButton">
+            <property name="text"><string>Весь склад</string></property>
+            <property name="toolTip"><string>Показать весь склад</string></property>
+            <property name="variant" stdset="0"><string notr="true">secondary</string></property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="addressResult">
+          <property name="styleRole" stdset="0"><string notr="true">Muted</string></property>
+          <property name="wordWrap"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item>
          <widget class="WarehouseMapWidget" name="warehouseMap">
+          <property name="toolTip">
+           <string>Ctrl + колесо мыши — масштаб. Перетащите увеличенную карту, чтобы сдвинуть её.</string>
+          </property>
           <property name="sizePolicy">
            <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
             <horstretch>0</horstretch>
@@ -153,8 +205,8 @@
           </property>
           <property name="minimumSize">
            <size>
-            <width>480</width>
-            <height>360</height>
+            <width>240</width>
+            <height>240</height>
            </size>
           </property>
          </widget>

@@ -1,0 +1,275 @@
+#include "apiclient.h"
+#include "appconfig.h"
+#include "dialogs.h"
+#include "maincontroller.h"
+#include "mainwindow.h"
+#include "mappage.h"
+
+#include <QApplication>
+#include <QComboBox>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLineEdit>
+#include <QPointer>
+#include <QPushButton>
+#include <QSettings>
+#include <QSpinBox>
+#include <QTableView>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QUrlQuery>
+#include <QtTest>
+
+namespace {
+
+class WarehouseServer : public QTcpServer
+{
+public:
+    WarehouseServer()
+    {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            auto *socket = nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                const QByteArray request = socket->peek(socket->bytesAvailable());
+                if (!request.contains("\r\n\r\n"))
+                    return;
+                socket->readAll();
+                const QUrl url = QUrl::fromEncoded(request.split(' ').value(1));
+                if (url.path() == QStringLiteral("/state")) {
+                    if (holdState) {
+                        pendingState = socket;
+                        return;
+                    }
+                    replyState(socket);
+                } else if (url.path() == QStringLiteral("/products")) {
+                    const int offset = QUrlQuery(url).queryItemValue(QStringLiteral("offset")).toInt();
+                    offsets.append(offset);
+                    QJsonArray rows;
+                    for (int i = offset; i < qMin(productCount, offset + 500); ++i) {
+                        rows.append(QJsonObject{{"sku", QStringLiteral("SKU-%1").arg(i)},
+                                                {"name", QStringLiteral("Товар %1").arg(i)},
+                                                {"category", i == 500 ? "Редкая категория" : "Основная"},
+                                                {"unit", "шт."}, {"total", 99}});
+                    }
+                    reply(socket, QJsonObject{{"count", productCount}, {"products", rows}});
+                } else if (url.path() == QStringLiteral("/tasks")) {
+                    reply(socket, QJsonObject{{"tasks", QJsonArray{QJsonObject{
+                        {"id", 1}, {"status", "new"}, {"sku", taskSku}, {"qty", 1}}}}});
+                } else if (url.path() == QStringLiteral("/placement/suggest")) {
+                    if (QUrlQuery(url).queryItemValue(QStringLiteral("qty")) == QStringLiteral("1")) {
+                        pendingSuggestion = socket;
+                        return;
+                    }
+                    replySuggestion(socket, QStringLiteral("A-1-2"));
+                } else {
+                    reply(socket, QJsonObject{{"entries", QJsonArray{}}});
+                }
+            });
+        });
+    }
+
+    QString url() const { return QStringLiteral("http://127.0.0.1:%1").arg(serverPort()); }
+
+    void replyState(QTcpSocket *socket) const
+    {
+        const QJsonObject stock{{"sku", "SKU-0"}, {"qty", quantity}};
+        const QJsonObject cell{{"address", "A-1-1"}, {"zone", "A"}, {"row", 1}, {"col", 1},
+                               {"capacity", 50}, {"total", quantity}, {"rows", QJsonArray{stock}}};
+        reply(socket, QJsonObject{{"cells", QJsonArray{cell}}});
+    }
+
+    void replySuggestion(QTcpSocket *socket, const QString &address) const
+    {
+        const QJsonObject cell{{"address", address}, {"free", 30}};
+        reply(socket, QJsonObject{{"suggestions", QJsonArray{cell}}});
+    }
+
+    bool holdState = false;
+    int quantity = 7;
+    int productCount = 1;
+    QString taskSku = QStringLiteral("OLD");
+    QList<int> offsets;
+    QPointer<QTcpSocket> pendingState;
+    QPointer<QTcpSocket> pendingSuggestion;
+
+private:
+    static void reply(QTcpSocket *socket, const QJsonObject &object)
+    {
+        const QByteArray body = QJsonDocument(object).toJson(QJsonDocument::Compact);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                      "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        socket->disconnectFromHost();
+    }
+};
+
+} // namespace
+
+class OperatorWorkflowTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(m_settings.isValid());
+        QCoreApplication::setOrganizationName(QStringLiteral("SmartWarehouseTest"));
+        QCoreApplication::setApplicationName(QStringLiteral("OperatorWorkflow"));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settings.path());
+    }
+
+    void pickRequiresEnteredBarcode()
+    {
+        Task task;
+        task.type = TaskType::Pick;
+        task.barcode = QStringLiteral("2000000000015");
+        task.quantity = 4;
+        ConfirmDialog dialog(task);
+        auto *barcode = dialog.findChild<QLineEdit *>(QStringLiteral("CodeInput"));
+        auto *quantity = dialog.findChild<QSpinBox *>(QStringLiteral("actualQuantity"));
+        QVERIFY(barcode);
+        QVERIFY(quantity);
+        QVERIFY(barcode->text().isEmpty());
+        QCOMPARE(dialog.focusWidget(), barcode);
+        QCOMPARE(quantity->maximum(), task.quantity);
+        barcode->setText(task.barcode);
+        QCOMPARE(dialog.scannedCode(), task.barcode);
+    }
+
+    void mapTaskIgnoresCatalogFilterAndUsesPagedCatalog()
+    {
+        WarehouseServer server;
+        server.productCount = 501;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        config.save();
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+
+        auto *products = window.findChild<QTableView *>(QStringLiteral("ProductsTable"));
+        auto *search = window.findChild<QLineEdit *>(QStringLiteral("ProductSearch"));
+        auto *map = window.findChild<MapPage *>();
+        QVERIFY(products);
+        QVERIFY(search);
+        QVERIFY(map);
+        QTRY_COMPARE(products->model()->rowCount(), 501);
+        QCOMPARE(server.offsets, (QList<int>{0, 500}));
+        QCOMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("7 шт."));
+
+        window.setCurrentPage(1);
+        search->setText(QStringLiteral("Редкая категория"));
+        QTRY_COMPARE(products->model()->rowCount(), 1);
+        QCOMPARE(products->model()->index(0, 0).data().toString(), QStringLiteral("SKU-500"));
+
+        window.setCurrentPage(2);
+        auto *address = map->findChild<QLineEdit *>(QStringLiteral("addressSearch"));
+        auto *pick = map->findChild<QPushButton *>(QStringLiteral("pickButton"));
+        QVERIFY(address);
+        QVERIFY(pick);
+        address->setText(QStringLiteral("a-1-1"));
+        QTest::keyClick(address, Qt::Key_Return);
+        QTRY_VERIFY(pick->isEnabled());
+
+        QString sku;
+        QTimer inspectDialog;
+        inspectDialog.setSingleShot(true);
+        connect(&inspectDialog, &QTimer::timeout, &window, [&sku] {
+            auto *dialog = qobject_cast<TaskDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            if (const auto *product = dialog->findChild<QComboBox *>(QStringLiteral("product")))
+                sku = product->currentData().toString();
+            dialog->reject();
+        });
+        inspectDialog.start(0);
+        pick->click();
+        inspectDialog.stop();
+        QCOMPARE(sku, QStringLiteral("SKU-0"));
+    }
+
+    void placementUsesTheLatestQuantity()
+    {
+        WarehouseServer server;
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        config.save();
+        ApiClient api(&config);
+        Product product;
+        product.sku = QStringLiteral("SKU-0");
+        TaskDraft draft;
+        draft.type = TaskType::Place;
+        draft.sku = product.sku;
+        TaskDialog dialog({product}, {}, {{QStringLiteral("A-1-2"), 30}}, draft, nullptr, &api);
+        auto *suggestions = dialog.findChild<QComboBox *>(QStringLiteral("suggestions"));
+        auto *quantity = dialog.findChild<QSpinBox *>(QStringLiteral("quantity"));
+        QVERIFY(suggestions);
+        QVERIFY(quantity);
+        dialog.show();
+        QTRY_VERIFY(server.pendingSuggestion);
+
+        quantity->setValue(2);
+        QTRY_COMPARE(suggestions->count(), 2);
+        QCOMPARE(suggestions->itemData(1).toString(), QStringLiteral("A-1-2"));
+        server.replySuggestion(server.pendingSuggestion, QStringLiteral("A-1-1"));
+        QTest::qWait(100);
+        QCOMPARE(suggestions->count(), 2);
+        QCOMPARE(suggestions->itemData(1).toString(), QStringLiteral("A-1-2"));
+        suggestions->setCurrentIndex(1);
+        emit suggestions->activated(1);
+        QCOMPARE(dialog.draft().toAddress, QStringLiteral("A-1-2"));
+    }
+
+    void switchingServerDiscardsDelayedPreviousSnapshot()
+    {
+        WarehouseServer previous;
+        previous.holdState = true;
+        WarehouseServer current;
+        current.quantity = 12;
+        current.taskSku = QStringLiteral("NEW");
+        QVERIFY2(previous.listen(QHostAddress::LocalHost), qPrintable(previous.errorString()));
+        QVERIFY2(current.listen(QHostAddress::LocalHost), qPrintable(current.errorString()));
+        AppConfig config;
+        config.setBaseUrl(previous.url());
+        config.save();
+        MainWindow window;
+        MainController controller(&config, &window);
+        controller.start();
+
+        auto *tasks = window.findChild<QTableView *>(QStringLiteral("TasksTable"));
+        auto *products = window.findChild<QTableView *>(QStringLiteral("ProductsTable"));
+        QVERIFY(tasks);
+        QVERIFY(products);
+        QTRY_VERIFY(previous.pendingState);
+        QTRY_COMPARE(tasks->model()->rowCount(), 1);
+
+        config.setBaseUrl(current.url());
+        config.save();
+        QCOMPARE(tasks->model()->rowCount(), 0);
+        QCOMPARE(products->model()->rowCount(), 0);
+        QTRY_COMPARE(tasks->model()->rowCount(), 1);
+        QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("12 шт."));
+
+        QSignalSpy oldResponseClosed(previous.pendingState.data(), &QTcpSocket::disconnected);
+        previous.replyState(previous.pendingState);
+        if (oldResponseClosed.isEmpty())
+            QVERIFY(oldResponseClosed.wait());
+        QTest::qWait(100);
+        QCOMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("12 шт."));
+    }
+
+private:
+    QTemporaryDir m_settings;
+};
+
+QTEST_MAIN(OperatorWorkflowTest)
+#include "operatorworkflowtest.moc"

@@ -4,16 +4,26 @@
 
 #include <QApplication>
 #include <QFrame>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTimer>
 
+namespace {
+
+constexpr int CompactSidebarBreakpoint = 1120;
+constexpr int CompactSidebarWidth = 72;
+constexpr int ExpandedSidebarWidth = 244;
+
+}
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -27,10 +37,19 @@ MainWindow::MainWindow(QWidget *parent)
     m_search = ui.GlobalSearch;
     m_themeButton = ui.ThemeButton;
     m_settingsButton = ui.settingsButton;
+    m_sidebarToggle = ui.SidebarToggle;
+    m_sidebar = ui.Sidebar;
+    m_sidebarLayout = ui.sidebarLayout;
     m_logo = ui.BrandLogo;
+    m_brandTitle = ui.BrandTitle;
+    m_brandSubtitle = ui.BrandSubtitle;
 
     statusBar()->showMessage(tr("Готово"));
     connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
+    connect(m_sidebarToggle, &QPushButton::clicked, this, [this] {
+        m_sidebarManuallySet = true;
+        setSidebarCompact(!m_sidebarCompact);
+    });
     connect(m_navigation, &QListWidget::currentRowChanged,
             m_stack, &QStackedWidget::setCurrentIndex);
     connect(m_navigation, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -62,18 +81,63 @@ MainWindow::MainWindow(QWidget *parent)
 
     updateThemeButton();
     updateLogo();
+    setSidebarCompact(width() < CompactSidebarBreakpoint);
 }
 
 void MainWindow::addPage(const QString &title, QWidget *page)
 {
-    auto *item = new QListWidgetItem(title, m_navigation);
+    auto *item = new QListWidgetItem(m_sidebarCompact ? QString() : title, m_navigation);
+    item->setData(Qt::AccessibleTextRole, title);
+    item->setToolTip(title);
     item->setSizeHint(QSize(0, 46));
     const int index = m_navigation->count() - 1;
     item->setIcon(Theme::lineIcon(index, Theme::instance().color(
         index == m_navigation->currentRow() ? Theme::Role::AccentText : Theme::Role::Muted)));
-    m_stack->addWidget(page);
+    auto *scrollArea = new QScrollArea;
+    scrollArea->setAccessibleName(title);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setWidget(page);
+    m_stack->addWidget(scrollArea);
     if (m_navigation->count() == 1)
         m_navigation->setCurrentRow(0);
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    const bool compact = event->size().width() < CompactSidebarBreakpoint;
+    if (m_sidebar && !m_sidebarManuallySet && compact != m_sidebarCompact)
+        setSidebarCompact(compact);
+}
+
+void MainWindow::setSidebarCompact(bool compact)
+{
+    m_sidebarCompact = compact;
+    m_sidebar->setFixedWidth(compact ? CompactSidebarWidth : ExpandedSidebarWidth);
+    const int horizontalMargin = compact ? 10 : 16;
+    m_sidebarLayout->setContentsMargins(horizontalMargin, 22, horizontalMargin, 16);
+    m_brandTitle->setVisible(!compact);
+    m_brandSubtitle->setVisible(!compact);
+    m_settingsButton->setText(compact ? QString() : m_settingsButton->accessibleName());
+    m_settingsButton->setProperty("compact", compact);
+    m_settingsButton->style()->unpolish(m_settingsButton);
+    m_settingsButton->style()->polish(m_settingsButton);
+    m_settingsButton->update();
+
+    for (int i = 0; i < m_navigation->count(); ++i) {
+        QListWidgetItem *item = m_navigation->item(i);
+        item->setText(compact ? QString() : item->data(Qt::AccessibleTextRole).toString());
+    }
+
+    const QString action = compact ? tr("Развернуть боковую панель")
+                                   : tr("Свернуть боковую панель");
+    const QKeySequence shortcut(Qt::CTRL | Qt::Key_B);
+    m_sidebarToggle->setText(compact ? QStringLiteral("»") : QStringLiteral("«"));
+    m_sidebarToggle->setShortcut(shortcut);
+    m_sidebarToggle->setAccessibleName(action);
+    m_sidebarToggle->setToolTip(
+        tr("%1 (%2)").arg(action, shortcut.toString(QKeySequence::NativeText)));
 }
 
 void MainWindow::setCurrentPage(int index)

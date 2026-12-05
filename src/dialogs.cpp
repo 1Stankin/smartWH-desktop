@@ -1,14 +1,18 @@
 #include "dialogs.h"
+#include "apiclient.h"
 #include "appconfig.h"
 #include "domain.h"
+#include "jsoncodec.h"
 #include "theme.h"
 #include "ui_confirmdialog.h"
 #include "ui_settingsdialog.h"
 #include "ui_taskdialog.h"
 
 #include <QMessageBox>
+#include <QNetworkReply>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QUrl>
 
 namespace {
@@ -41,11 +45,12 @@ QString productLabel(const Product &product)
 TaskDialog::TaskDialog(const QList<Product> &products,
                        const QHash<QString, int> &availableAtSource,
                        const QHash<QString, int> &freeCapacityAtTarget,
-                       const TaskDraft &preset, QWidget *parent)
+                       const TaskDraft &preset, QWidget *parent, ApiClient *api)
     : QDialog(parent)
     , m_products(products)
     , m_availableAtSource(availableAtSource)
     , m_freeCapacityAtTarget(freeCapacityAtTarget)
+    , m_api(api)
 {
     Ui::TaskDialog ui;
     ui.setupUi(this);
@@ -56,6 +61,13 @@ TaskDialog::TaskDialog(const QList<Product> &products,
     m_to = ui.toAddress;
     m_availability = ui.Muted;
     m_capacityHint = ui.capacityHint;
+    m_placementSuggestions = ui.placementSuggestions;
+    m_suggestionsStatus = ui.suggestionsStatus;
+    m_suggestionsStatus->setTextFormat(Qt::PlainText);
+    m_suggestions = ui.suggestions;
+    m_suggestionsTimer = new QTimer(this);
+    m_suggestionsTimer->setSingleShot(true);
+    m_suggestionsTimer->setInterval(250);
     configureButtons(this, ui.buttons, tr("Создать"));
     m_ok = ui.buttons->button(QDialogButtonBox::Ok);
 
@@ -86,16 +98,30 @@ TaskDialog::TaskDialog(const QList<Product> &products,
         updateAddressFields();
         updateProductList();
         updateTargetCapacity();
+        schedulePlacementSuggestions();
     });
     connect(m_product, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
         updateAvailability();
+        schedulePlacementSuggestions();
     });
     connect(m_to, &QLineEdit::textChanged, this, [this] {
         updateTargetCapacity();
+        if (m_suggestions->count() > 0) {
+            const int index = m_suggestions->findData(normalizeAddress(m_to->text()));
+            m_suggestions->setCurrentIndex(qMax(0, index));
+        }
     });
     connect(m_quantity, qOverload<int>(&QSpinBox::valueChanged), this, [this] {
         updateTargetCapacity();
+        schedulePlacementSuggestions();
     });
+    connect(m_suggestionsTimer, &QTimer::timeout, this, &TaskDialog::loadPlacementSuggestions);
+    connect(m_suggestions, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+        const QString address = m_suggestions->itemData(index).toString();
+        if (!address.isEmpty())
+            m_to->setText(address);
+    });
+    schedulePlacementSuggestions();
 }
 
 TaskDraft TaskDialog::draft() const
@@ -330,6 +356,76 @@ void TaskDialog::updateOkState()
     m_ok->setEnabled(ok);
 }
 
+void TaskDialog::schedulePlacementSuggestions()
+{
+    ++m_suggestionsRevision;
+    m_suggestionsTimer->stop();
+    m_suggestions->clear();
+    m_suggestions->hide();
+
+    const bool canSuggest = m_api && taskTypeFromKey(m_type->currentData().toString()) == TaskType::Place
+        && !m_product->currentData().toString().isEmpty();
+    m_placementSuggestions->setVisible(canSuggest);
+    if (!canSuggest)
+        return;
+
+    m_suggestionsStatus->setText(tr("Ищем подходящие ячейки…"));
+    m_suggestionsStatus->show();
+    m_suggestionsTimer->start();
+}
+
+void TaskDialog::loadPlacementSuggestions()
+{
+    const quint64 revision = m_suggestionsRevision;
+    const quint64 serverGeneration = m_api->serverGeneration();
+    const int quantity = m_quantity->value();
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("sku"), m_product->currentData().toString());
+    query.addQueryItem(QStringLiteral("qty"), QString::number(quantity));
+    QNetworkReply *reply = m_api->get(QStringLiteral("placement/suggest"), query);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, revision, serverGeneration, quantity] {
+        if (revision != m_suggestionsRevision || serverGeneration != m_api->serverGeneration())
+            return;
+
+        if (!ApiClient::isSuccess(reply)) {
+            m_suggestionsStatus->setText(tr("Не удалось загрузить подсказки размещения. "
+                                            "Адрес можно ввести вручную."));
+            return;
+        }
+
+        bool ok = false;
+        const QJsonObject payload = JsonCodec::objectFromPayload(reply->readAll(), &ok, nullptr);
+        const QJsonValue suggestions = payload.value(QStringLiteral("suggestions"));
+        if (!ok || !suggestions.isArray()) {
+            m_suggestionsStatus->setText(tr("Сервер вернул некорректные подсказки размещения. "
+                                            "Адрес можно ввести вручную."));
+            return;
+        }
+
+        m_suggestions->addItem(tr("Выбрать подходящую ячейку"));
+        for (const QJsonValue &item : suggestions.toArray()) {
+            const QJsonObject cell = item.toObject();
+            const QString address = normalizeAddress(cell.value(QStringLiteral("address")).toString());
+            const int freeCapacity = cell.value(QStringLiteral("free")).toInt();
+            if (address.isEmpty() || freeCapacity < quantity)
+                continue;
+            m_suggestions->addItem(tr("%1 · свободно %2 ед.").arg(address).arg(freeCapacity),
+                                   address);
+        }
+
+        if (m_suggestions->count() == 1) {
+            m_suggestionsStatus->setText(tr("Нет ячеек со свободным местом для этого количества."));
+            return;
+        }
+
+        const int index = m_suggestions->findData(normalizeAddress(m_to->text()));
+        m_suggestions->setCurrentIndex(qMax(0, index));
+        m_suggestionsStatus->hide();
+        m_suggestions->show();
+    });
+}
+
 ConfirmDialog::ConfirmDialog(const Task &task, QWidget *parent)
     : QDialog(parent)
     , m_task(task)
@@ -352,17 +448,19 @@ ConfirmDialog::ConfirmDialog(const Task &task, QWidget *parent)
 
     if (task.type == TaskType::Pick) {
         m_scannedCode = ui.CodeInput;
-        m_scannedCode->setText(task.barcode);
-        ui.Muted->setText(tr("Для отбора сервер сверит штрихкод с товаром задания."));
+        ui.Muted->setText(tr("Отсканируйте штрихкод с товара или введите его вручную."));
     } else {
         ui.formLayout->removeRow(ui.CodeInput);
     }
 
     m_actualQuantity = ui.actualQuantity;
-    m_actualQuantity->setValue(qMax(1, task.quantity));
+    m_actualQuantity->setMaximum(qMax(1, task.quantity));
+    m_actualQuantity->setValue(m_actualQuantity->maximum());
     if (!task.unit.isEmpty())
         m_actualQuantity->setSuffix(QStringLiteral(" %1").arg(task.unit));
     configureButtons(this, ui.buttons, tr("Подтвердить"));
+    if (m_scannedCode)
+        m_scannedCode->setFocus();
 }
 
 QString ConfirmDialog::scannedCode() const

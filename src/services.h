@@ -3,6 +3,8 @@
 #include "types.h"
 
 #include <QObject>
+#include <QSet>
+#include <optional>
 
 class ApiClient;
 
@@ -14,7 +16,7 @@ public:
     explicit WarehouseService(ApiClient *api, QObject *parent = nullptr);
 
     void loadState();
-    void searchProducts(const QString &query = QString());
+    void loadProducts();
 
 signals:
     void stateLoaded(const WarehouseMap &map);
@@ -22,9 +24,12 @@ signals:
     void requestFailed(const QString &title, const QString &message);
 
 private:
+    void loadProductsPage(quint64 generation, int offset);
     ApiClient *m_api = nullptr;
-    bool m_stateLoading = false;
-    quint64 m_productsRequest = 0;
+    std::optional<quint64> m_stateLoading;
+    std::optional<quint64> m_productsLoading;
+    QList<Product> m_products;
+    QSet<QString> m_productSkus;
 };
 
 class TaskService : public QObject
@@ -50,7 +55,7 @@ signals:
 
 private:
     ApiClient *m_api = nullptr;
-    bool m_tasksLoading = false;
+    std::optional<quint64> m_tasksLoading;
 };
 
 class LogService : public QObject
@@ -68,5 +73,5 @@ signals:
 
 private:
     ApiClient *m_api = nullptr;
-    bool m_logLoading = false;
+    std::optional<quint64> m_logLoading;
 };

@@ -5,12 +5,14 @@
 #include <QDialog>
 #include <QHash>
 
+class ApiClient;
 class AppConfig;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+class QTimer;
 
 class TaskDialog : public QDialog
 {
@@ -20,7 +22,8 @@ public:
     explicit TaskDialog(const QList<Product> &products,
                         const QHash<QString, int> &availableAtSource,
                         const QHash<QString, int> &freeCapacityAtTarget,
-                        const TaskDraft &preset = {}, QWidget *parent = nullptr);
+                        const TaskDraft &preset = {}, QWidget *parent = nullptr,
+                        ApiClient *api = nullptr);
 
     TaskDraft draft() const;
 
@@ -33,10 +36,13 @@ private:
     void updateAvailability();
     void updateTargetCapacity();
     void updateOkState();
+    void schedulePlacementSuggestions();
+    void loadPlacementSuggestions();
 
     QList<Product> m_products;
     QHash<QString, int> m_availableAtSource;
     QHash<QString, int> m_freeCapacityAtTarget;
+    ApiClient *m_api = nullptr;
     QComboBox *m_type = nullptr;
     QComboBox *m_product = nullptr;
     QSpinBox *m_quantity = nullptr;
@@ -45,6 +51,11 @@ private:
     QLabel *m_availability = nullptr;
     QLabel *m_capacityHint = nullptr;
     QPushButton *m_ok = nullptr;
+    QWidget *m_placementSuggestions = nullptr;
+    QLabel *m_suggestionsStatus = nullptr;
+    QComboBox *m_suggestions = nullptr;
+    QTimer *m_suggestionsTimer = nullptr;
+    quint64 m_suggestionsRevision = 0;
 };
 
 class ConfirmDialog : public QDialog

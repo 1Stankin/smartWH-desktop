@@ -39,6 +39,7 @@ private:
     void startPolling();
     void refreshCurrentPage(int index);
     void loadAll();
+    void clearWarehouse();
     void refreshProducts();
     void applyProductFilter(const QString &query);
     void refreshTasks();
@@ -82,6 +83,10 @@ private:
 
     QList<Product> m_allProducts;
     QList<Task> m_allTasks;
+    QHash<QString, int> m_stockTotals;
+    quint64 m_serverGeneration = 0;
+    bool m_stateReady = false;
+    bool m_productsReady = false;
     int m_productCount = 0;
     int m_cellCount = 0;
     int m_occupiedCount = 0;

@@ -17,6 +17,8 @@
 #include <QMessageBox>
 #include <QTimer>
 
+#include <algorithm>
+
 MainController::MainController(AppConfig *config, MainWindow *window, QObject *parent)
     : QObject(parent)
     , m_config(config)
@@ -42,8 +44,11 @@ MainController::MainController(AppConfig *config, MainWindow *window, QObject *p
     connect(m_stateTimer, &QTimer::timeout, this, [this] {
         if (m_window->isMinimized())
             return;
-        if (m_currentPage == 0 || m_currentPage == 1 || m_currentPage == 2)
+        if (m_currentPage == 0 || m_currentPage == 1 || m_currentPage == 2) {
             m_warehouse->loadState();
+            if (!m_productsReady)
+                refreshProducts();
+        }
     });
 
     m_taskTimer = new QTimer(this);
@@ -69,6 +74,7 @@ MainController::MainController(AppConfig *config, MainWindow *window, QObject *p
 
 void MainController::start()
 {
+    m_serverGeneration = m_api->serverGeneration();
     m_window->setServerAddress(m_config->baseUrl());
     m_window->showStatusMessage(tr("Подключение к %1").arg(m_config->baseUrl()), 4000);
     loadAll();
@@ -224,6 +230,8 @@ void MainController::connectSignals()
             this, &MainController::refreshLog);
 
     connect(m_warehouse, &WarehouseService::stateLoaded, this, [this](const WarehouseMap &map) {
+        m_stateReady = true;
+        m_stockTotals.clear();
         m_mapModel->setMap(map);
         m_mapPage->setSummary(map.cellCount(), map.occupiedCount());
         m_cellCount = map.cellCount();
@@ -234,6 +242,8 @@ void MainController::connectSignals()
             for (const WarehouseCell &cell : zone.cells) {
                 m_stockUnits += cell.total;
                 m_stockCapacity += cell.capacity;
+                for (const CellStock &stock : cell.rows)
+                    m_stockTotals[stock.sku] += stock.quantity;
             }
         }
         updateHomeMetrics();
@@ -247,10 +257,12 @@ void MainController::connectSignals()
                 m_mapPage->clearSelection();
         }
 
+        m_productModel->setStockTotals(m_stockTotals);
         updateStockForProduct(m_selectedProductSku);
     });
     connect(m_warehouse, &WarehouseService::productsLoaded, this,
             [this](const QList<Product> &products) {
+                m_productsReady = true;
                 m_allProducts = products;
                 m_productCount = products.size();
                 updateHomeMetrics();
@@ -324,6 +336,10 @@ void MainController::connectSignals()
             this, &MainController::showOperationError);
 
     connect(m_config, &AppConfig::changed, this, [this] {
+        if (m_serverGeneration != m_api->serverGeneration()) {
+            m_serverGeneration = m_api->serverGeneration();
+            clearWarehouse();
+        }
         m_lastError.clear();
         m_lastErrorAt = QDateTime();
         m_window->setServerAddress(m_config->baseUrl());
@@ -344,7 +360,7 @@ void MainController::refreshCurrentPage(int index)
     switch (index) {
     case 1:
         m_warehouse->loadState();
-        m_warehouse->searchProducts(QString());
+        m_warehouse->loadProducts();
         break;
     case 2:
         m_warehouse->loadState();
@@ -363,14 +379,47 @@ void MainController::refreshCurrentPage(int index)
 void MainController::loadAll()
 {
     m_warehouse->loadState();
-    m_warehouse->searchProducts(QString());
+    m_warehouse->loadProducts();
     m_tasksService->loadTasks();
     m_logService->loadLog();
 }
 
+void MainController::clearWarehouse()
+{
+    m_window->setConnectionState(false);
+    m_homePage->setConnectionState(false);
+    m_stateReady = false;
+    m_productsReady = false;
+    m_selectedProductSku.clear();
+    m_selectedStockAddress.clear();
+    m_selectedCell = {};
+    m_taskToSelect.clear();
+    m_stockTotals.clear();
+    m_allProducts.clear();
+    m_allTasks.clear();
+
+    m_productCount = 0;
+    m_cellCount = 0;
+    m_occupiedCount = 0;
+    m_stockUnits = 0;
+    m_stockCapacity = 0;
+    m_newTaskCount = 0;
+    m_logCount = 0;
+
+    m_mapModel->setMap({});
+    m_mapPage->clearSelection();
+    m_mapPage->setSummary(0, 0);
+    applyProductFilter(m_productsPage->searchQuery());
+    applyTaskFilter();
+    m_logModel->setEntries({});
+    m_journalPage->setSummary(0);
+    m_homePage->setRecentOperations({});
+    updateHomeMetrics();
+}
+
 void MainController::refreshProducts()
 {
-    m_warehouse->searchProducts(QString());
+    m_warehouse->loadProducts();
 }
 
 void MainController::applyProductFilter(const QString &query)
@@ -386,7 +435,10 @@ void MainController::applyProductFilter(const QString &query)
             || product.sku.contains(needle, Qt::CaseInsensitive)
             || product.barcode.contains(needle, Qt::CaseInsensitive)
             || product.category.contains(needle, Qt::CaseInsensitive)) {
-            filtered.append(product);
+            Product visible = product;
+            if (m_stateReady)
+                visible.total = m_stockTotals.value(product.sku);
+            filtered.append(visible);
         }
     }
 
@@ -483,20 +535,25 @@ void MainController::updateStockForProduct(const QString &sku)
 
     m_productsPage->setProductInfo(product.name, product.sku, product.barcode,
                                    product.unit, product.category);
-    m_productsPage->setStockSummary(product.total, records.size(), product.unit);
+    if (m_stateReady)
+        m_productsPage->setStockSummary(m_stockTotals.value(sku), records.size(), product.unit);
 }
 
 void MainController::openTaskDialog(const TaskDraft &preset,
                                    const QHash<QString, int> &availableAtSource)
 {
-    if (m_productModel->products().isEmpty()) {
-        m_window->showStatusMessage(tr("Сначала загрузите список товаров"), 5000);
+    if (!m_productsReady || !m_stateReady) {
+        m_window->showStatusMessage(tr("Дождитесь загрузки каталога и состояния склада"), 5000);
+        return;
+    }
+    if (m_allProducts.isEmpty()) {
+        m_window->showStatusMessage(tr("В каталоге нет товаров"), 5000);
         return;
     }
 
-    TaskDialog dialog(m_productModel->products(), availableAtSource,
-                      freeCapacityByAddress(), preset, m_window);
-    if (dialog.exec() != QDialog::Accepted)
+    const quint64 generation = m_api->serverGeneration();
+    TaskDialog dialog(m_allProducts, availableAtSource, freeCapacityByAddress(), preset, m_window, m_api);
+    if (dialog.exec() != QDialog::Accepted || generation != m_api->serverGeneration())
         return;
 
     const TaskDraft draft = dialog.draft();
@@ -525,7 +582,8 @@ void MainController::cancelTask(const QString &taskId)
     box.setDefaultButton(QMessageBox::No);
     box.button(QMessageBox::Yes)->setText(tr("Отменить"));
     box.button(QMessageBox::No)->setText(tr("Оставить"));
-    if (box.exec() != QMessageBox::Yes)
+    const quint64 generation = m_api->serverGeneration();
+    if (box.exec() != QMessageBox::Yes || generation != m_api->serverGeneration())
         return;
 
     m_tasksService->cancelTask(task.id);
@@ -540,7 +598,9 @@ bool MainController::validateDraft(const TaskDraft &draft, QString *error) const
         return false;
     };
 
-    if (m_productModel->rowForSku(draft.sku) < 0)
+    if (std::none_of(m_allProducts.cbegin(), m_allProducts.cend(), [&draft](const Product &product) {
+            return product.sku == draft.sku;
+        }))
         return fail(tr("Товар не найден в каталоге."));
     if (draft.quantity <= 0)
         return fail(tr("Количество должно быть положительным."));
@@ -621,8 +681,9 @@ void MainController::openConfirmDialog(const QString &taskId)
     if (task.status != TaskStatus::New)
         return;
 
+    const quint64 generation = m_api->serverGeneration();
     ConfirmDialog dialog(task, m_window);
-    if (dialog.exec() != QDialog::Accepted)
+    if (dialog.exec() != QDialog::Accepted || generation != m_api->serverGeneration())
         return;
     m_tasksService->confirmTask(task.id, dialog.scannedCode(), dialog.actualQuantity());
     m_window->showStatusMessage(tr("Подтверждаю задание…"), 3000);
