@@ -14,7 +14,6 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTimer>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 
@@ -116,10 +115,13 @@ MainWindow::MainWindow(QWidget *parent)
     m_connection->setObjectName(QStringLiteral("ConnectionPill"));
     m_connection->setProperty("state", QStringLiteral("pending"));
 
-    m_themeButton = new QToolButton(topBar);
+    m_themeButton = new QPushButton(topBar);
     m_themeButton->setObjectName(QStringLiteral("ThemeButton"));
+    m_themeButton->setProperty("variant", QStringLiteral("secondary"));
     m_themeButton->setFixedSize(38, 38);
     m_themeButton->setIconSize(QSize(20, 20));
+    m_themeButton->setFocusPolicy(Qt::TabFocus);
+    m_themeButton->setAccessibleName(tr("Переключить тему"));
     m_themeButton->setToolTip(tr("Переключить светлую и тёмную тему"));
     m_themeButton->setCursor(Qt::PointingHandCursor);
 
@@ -156,7 +158,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_search, &QLineEdit::returnPressed, this, [this] {
         emit globalSearchRequested(m_search->text().trimmed());
     });
-    connect(m_themeButton, &QToolButton::clicked, this, [] {
+    connect(m_themeButton, &QPushButton::clicked, this, [] {
         Theme::instance().toggle();
     });
     connect(&Theme::instance(), &Theme::changed, this, [this] {

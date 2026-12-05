@@ -7,7 +7,6 @@ class QLineEdit;
 class QPushButton;
 class QListWidget;
 class QStackedWidget;
-class QToolButton;
 
 class MainWindow : public QMainWindow
 {
@@ -35,7 +34,7 @@ private:
     QStackedWidget *m_stack = nullptr;
     QLabel *m_connection = nullptr;
     QLineEdit *m_search = nullptr;
-    QToolButton *m_themeButton = nullptr;
+    QPushButton *m_themeButton = nullptr;
     QPushButton *m_settingsButton = nullptr;
     QLabel *m_logo = nullptr;
     QString m_serverAddress;
