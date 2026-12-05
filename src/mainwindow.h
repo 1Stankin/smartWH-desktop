@@ -25,9 +25,11 @@ public:
 signals:
     void settingsRequested();
     void globalSearchRequested(const QString &query);
+    void currentPageChanged(int index);
 
 private:
     void updateThemeButton();
+    void updateLogo();
 
     QListWidget *m_navigation = nullptr;
     QStackedWidget *m_stack = nullptr;
@@ -35,5 +37,6 @@ private:
     QLineEdit *m_search = nullptr;
     QToolButton *m_themeButton = nullptr;
     QPushButton *m_settingsButton = nullptr;
+    QLabel *m_logo = nullptr;
     QString m_serverAddress;
 };

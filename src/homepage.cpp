@@ -9,6 +9,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
+#include <QPainter>
 #include <QPushButton>
 #include <QStyle>
 #include <QTableWidget>
@@ -49,9 +50,77 @@ QFrame *makeMetricCard(const QString &caption, QLabel **valueLabel, QLabel **ico
 
 }
 
+WarehouseFillChart::WarehouseFillChart(QWidget *parent)
+    : QWidget(parent)
+{
+    setMinimumSize(210, 210);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setAttribute(Qt::WA_TranslucentBackground);
+    setStyleSheet(QStringLiteral("background: transparent;"));
+    connect(&Theme::instance(), &Theme::changed, this, [this] { update(); });
+}
+
+void WarehouseFillChart::setData(int units, int capacity)
+{
+    m_units = qMax(0, units);
+    m_capacity = qMax(0, capacity);
+    update();
+}
+
+QSize WarehouseFillChart::sizeHint() const
+{
+    return QSize(220, 220);
+}
+
+void WarehouseFillChart::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event)
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    const QRectF area = QRectF(rect()).adjusted(20, 8, -20, -8);
+    const qreal side = qMin(area.width(), area.height());
+    if (side <= 0)
+        return;
+    QRectF circle(0, 0, side, side);
+    circle.moveCenter(area.center());
+
+    const qreal ratio = m_capacity > 0
+        ? qBound<qreal>(0.0, qreal(m_units) / qreal(m_capacity), 1.0) : 0.0;
+    QPen track(Theme::instance().color(Theme::Role::Border), 16.0,
+               Qt::SolidLine, Qt::RoundCap);
+    painter.setPen(track);
+    painter.drawArc(circle.adjusted(10, 10, -10, -10), 0, 360 * 16);
+
+    if (ratio > 0.0) {
+        QPen fill(Theme::instance().color(Theme::Role::Accent), 16.0,
+                  Qt::SolidLine, Qt::RoundCap);
+        painter.setPen(fill);
+        painter.drawArc(circle.adjusted(10, 10, -10, -10), 90 * 16,
+                        -qRound(ratio * 360 * 16));
+    }
+
+    QFont valueFont = Theme::monoFont();
+    valueFont.setPointSizeF(24.0);
+    valueFont.setBold(true);
+    painter.setFont(valueFont);
+    painter.setPen(Theme::instance().color(Theme::Role::Text));
+    painter.drawText(circle.adjusted(0, -10, 0, -10), Qt::AlignCenter,
+                     QStringLiteral("%1%").arg(qRound(ratio * 100)));
+
+    QFont captionFont = font();
+    captionFont.setPointSizeF(9.0);
+    painter.setFont(captionFont);
+    painter.setPen(Theme::instance().color(Theme::Role::Muted));
+    painter.drawText(circle.adjusted(0, 34, 0, 34), Qt::AlignCenter, tr("занято"));
+}
+
 HomePage::HomePage(QWidget *parent)
     : QWidget(parent)
 {
+    setAttribute(Qt::WA_StyledBackground, true);
+    m_tile.load(QStringLiteral(":/assets/BG_Tile.png"));
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(28, 22, 28, 24);
     root->setSpacing(16);
@@ -98,7 +167,7 @@ HomePage::HomePage(QWidget *parent)
     m_metricIcons.append(icon);
     metrics->addWidget(card, 1);
 
-    card = makeMetricCard(tr("Занято ячеек"), &value, &icon);
+    card = makeMetricCard(tr("Ячеек с остатком"), &value, &icon);
     m_cellsValue = value;
     m_metricIcons.append(icon);
     metrics->addWidget(card, 1);
@@ -158,47 +227,49 @@ HomePage::HomePage(QWidget *parent)
     recentLayout->addWidget(m_recent, 1);
     recentLayout->addWidget(m_recentEmpty, 1);
 
-    auto *actionsCard = new QFrame(this);
-    actionsCard->setObjectName(QStringLiteral("Card"));
-    actionsCard->setFixedWidth(300);
-    auto *actionsLayout = new QVBoxLayout(actionsCard);
-    actionsLayout->setContentsMargins(18, 18, 18, 18);
-    actionsLayout->setSpacing(10);
-    auto *actionsTitle = new QLabel(tr("Быстрый переход"), actionsCard);
-    actionsTitle->setObjectName(QStringLiteral("SectionTitle"));
-    actionsLayout->addWidget(actionsTitle);
-
-    auto addAction = [&](const QString &text, auto signal) {
-        auto *button = new QPushButton(text + QStringLiteral("    →"), actionsCard);
-        button->setProperty("variant", QStringLiteral("quick"));
-        button->setCursor(Qt::PointingHandCursor);
-        actionsLayout->addWidget(button);
-        connect(button, &QPushButton::clicked, this, signal);
-    };
-    addAction(tr("Товары и остатки"), &HomePage::productsRequested);
-    addAction(tr("Карта склада"), &HomePage::mapRequested);
-    addAction(tr("Задания"), &HomePage::tasksRequested);
-    addAction(tr("Журнал операций"), &HomePage::journalRequested);
-    actionsLayout->addStretch();
+    auto *chartCard = new QFrame(this);
+    chartCard->setObjectName(QStringLiteral("Card"));
+    chartCard->setFixedWidth(300);
+    auto *chartLayout = new QVBoxLayout(chartCard);
+    chartLayout->setContentsMargins(18, 18, 18, 18);
+    chartLayout->setSpacing(8);
+    auto *chartTitle = new QLabel(tr("Заполненность склада"), chartCard);
+    chartTitle->setObjectName(QStringLiteral("SectionTitle"));
+    auto *chartSubtitle = new QLabel(tr("По единицам товара"), chartCard);
+    chartSubtitle->setObjectName(QStringLiteral("Muted"));
+    m_fillChart = new WarehouseFillChart(chartCard);
+    m_fillCaption = new QLabel(tr("Занято 0 из 0 единиц"), chartCard);
+    m_fillCaption->setObjectName(QStringLiteral("Muted"));
+    m_fillCaption->setAlignment(Qt::AlignCenter);
+    m_fillCaption->setWordWrap(true);
+    chartLayout->addWidget(chartTitle);
+    chartLayout->addWidget(chartSubtitle);
+    chartLayout->addWidget(m_fillChart, 1);
+    chartLayout->addWidget(m_fillCaption);
 
     content->addWidget(recentCard, 1);
-    content->addWidget(actionsCard);
+    content->addWidget(chartCard);
     root->addLayout(content, 1);
 
     connect(allOperations, &QPushButton::clicked, this, &HomePage::journalRequested);
     connect(&Theme::instance(), &Theme::changed, this, &HomePage::updateIcons);
 
     updateIcons();
-    setMetrics(0, 0, 0, 0, 0);
+    setMetrics(0, 0, 0, 0, 0, 0, 0);
     setRecentOperations({});
 }
 
-void HomePage::setMetrics(int products, int cells, int occupied, int newTasks, int operations)
+void HomePage::setMetrics(int products, int cells, int occupied, int newTasks,
+                          int operations, int units, int capacity)
 {
     m_productsValue->setText(QString::number(products));
     m_cellsValue->setText(QStringLiteral("%1 / %2").arg(occupied).arg(cells));
     m_tasksValue->setText(QString::number(newTasks));
     m_operationsValue->setText(QString::number(operations));
+    if (m_fillChart)
+        m_fillChart->setData(units, capacity);
+    if (m_fillCaption)
+        m_fillCaption->setText(tr("Занято %1 из %2 единиц").arg(units).arg(capacity));
 }
 
 void HomePage::setRecentOperations(const QList<LogEntry> &entries)
@@ -249,4 +320,21 @@ void HomePage::updateIcons()
     for (int i = 0; i < m_metricIcons.size(); ++i) {
         m_metricIcons.at(i)->setPixmap(Theme::lineIcon(i + 1, ink).pixmap(22, 22));
     }
+    update();
+}
+
+void HomePage::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event)
+
+    QPainter painter(this);
+    if (m_tile.isNull()) {
+        painter.fillRect(rect(), Theme::instance().color(Theme::Role::Background));
+        return;
+    }
+    painter.drawTiledPixmap(rect(), m_tile);
+    const QColor overlay = Theme::instance().isDark()
+        ? QColor(30, 30, 30, 215)
+        : QColor(255, 255, 255, 140);
+    painter.fillRect(rect(), overlay);
 }

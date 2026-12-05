@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "theme.h"
 
+#include <QApplication>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -42,11 +43,7 @@ MainWindow::MainWindow(QWidget *parent)
     logo->setObjectName(QStringLiteral("BrandLogo"));
     logo->setAlignment(Qt::AlignCenter);
     logo->setFixedSize(42, 42);
-    const QIcon logoIcon(QStringLiteral(":/assets/logo.svg"));
-    if (logoIcon.isNull())
-        logo->setText(QStringLiteral("SW"));
-    else
-        logo->setPixmap(logoIcon.pixmap(42, 42));
+    m_logo = logo;
     auto *brandText = new QVBoxLayout;
     brandText->setSpacing(1);
     auto *brandTitle = new QLabel(tr("Smart Warehouse"), sidebar);
@@ -146,8 +143,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
     connect(m_navigation, &QListWidget::currentRowChanged,
             m_stack, &QStackedWidget::setCurrentIndex);
-    connect(m_navigation, &QListWidget::currentRowChanged, this, [this] {
+    connect(m_navigation, &QListWidget::currentRowChanged, this, [this](int row) {
         updateThemeButton();
+        emit currentPageChanged(row);
         for (int i = 0; i < m_navigation->count(); ++i) {
             QListWidgetItem *item = m_navigation->item(i);
             const bool selected = i == m_navigation->currentRow();
@@ -163,6 +161,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
     connect(&Theme::instance(), &Theme::changed, this, [this] {
         updateThemeButton();
+        updateLogo();
         for (int i = 0; i < m_navigation->count(); ++i) {
             QListWidgetItem *item = m_navigation->item(i);
             const bool selected = i == m_navigation->currentRow();
@@ -172,6 +171,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     updateThemeButton();
+    updateLogo();
 }
 
 void MainWindow::addPage(const QString &title, QWidget *page)
@@ -226,4 +226,19 @@ void MainWindow::updateThemeButton()
         m_themeButton->setIcon(Theme::instance().toggleIcon());
     if (m_settingsButton)
         m_settingsButton->setIcon(Theme::lineIcon(5, Theme::instance().color(Theme::Role::Muted)));
+}
+
+void MainWindow::updateLogo()
+{
+    if (!m_logo)
+        return;
+    const QIcon icon = Theme::instance().logoIcon();
+    if (icon.isNull()) {
+        m_logo->setText(QStringLiteral("SW"));
+        return;
+    }
+    m_logo->setText({});
+    m_logo->setPixmap(icon.pixmap(42, 42));
+    setWindowIcon(icon);
+    QApplication::setWindowIcon(icon);
 }

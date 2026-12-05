@@ -46,6 +46,7 @@ public:
 
     QColor color(Role role) const;
     QIcon toggleIcon() const;
+    QIcon logoIcon() const;
 
     static void installFonts();
     static QFont monoFont();

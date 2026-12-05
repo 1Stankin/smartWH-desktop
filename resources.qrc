@@ -2,7 +2,9 @@
     <qresource prefix="/">
         <file>res/light.qss</file>
         <file>res/dark.qss</file>
-        <file>assets/logo.svg</file>
+        <file>assets/logo-light.svg</file>
+        <file>assets/logo-dark.svg</file>
+        <file>assets/BG_Tile.png</file>
         <file>assets/Onest-Regular.ttf</file>
         <file>assets/IBMPlexMono-Regular.ttf</file>
     </qresource>

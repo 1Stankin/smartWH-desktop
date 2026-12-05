@@ -37,6 +37,7 @@ private:
     void buildUi();
     void connectSignals();
     void startPolling();
+    void refreshCurrentPage(int index);
     void loadAll();
     void refreshProducts();
     void applyProductFilter(const QString &query);
@@ -83,11 +84,14 @@ private:
     int m_productCount = 0;
     int m_cellCount = 0;
     int m_occupiedCount = 0;
+    int m_stockUnits = 0;
+    int m_stockCapacity = 0;
     int m_newTaskCount = 0;
     int m_logCount = 0;
     QString m_selectedProductSku;
     QString m_selectedStockAddress;
     QString m_taskFilter;
+    int m_currentPage = 0;
     QString m_taskToSelect;
     WarehouseCell m_selectedCell;
     QString m_lastError;

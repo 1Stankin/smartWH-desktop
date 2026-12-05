@@ -28,7 +28,7 @@ int main(int argc, char *argv[])
 
     Theme::installFonts();
     Theme::instance().apply();
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/logo.svg")));
+    QApplication::setWindowIcon(Theme::instance().logoIcon());
 
     AppConfig config;
     MainWindow window;

@@ -96,6 +96,12 @@ QColor Theme::color(Role role) const
     return {};
 }
 
+QIcon Theme::logoIcon() const
+{
+    return QIcon(isDark() ? QStringLiteral(":/assets/logo-dark.svg")
+                          : QStringLiteral(":/assets/logo-light.svg"));
+}
+
 QIcon Theme::toggleIcon() const
 {
     const int size = 36;

@@ -421,21 +421,6 @@ QLabel#MetricValue {
     font-weight: 600;
 }
 
-QPushButton[variant="quick"] {
-    background-color: #FFFFFF;
-    color: #1F1F1F;
-    border: 1px solid #E6E6E6;
-    border-radius: 12px;
-    padding: 12px 14px;
-    text-align: left;
-    font-weight: 600;
-}
-
-QPushButton[variant="quick"]:hover {
-    background-color: #FDECEC;
-    border: 1px solid #C62828;
-}
-
 QPushButton[variant="link"] {
     background-color: transparent;
     color: #C62828;

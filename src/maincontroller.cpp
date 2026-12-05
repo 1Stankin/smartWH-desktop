@@ -37,19 +37,33 @@ MainController::MainController(AppConfig *config, MainWindow *window, QObject *p
     connectSignals();
 
     m_stateTimer = new QTimer(this);
-    m_stateTimer->setInterval(2000);
-    connect(m_stateTimer, &QTimer::timeout, m_warehouse, &WarehouseService::loadState);
+    m_stateTimer->setTimerType(Qt::VeryCoarseTimer);
+    m_stateTimer->setInterval(10000);
+    connect(m_stateTimer, &QTimer::timeout, this, [this] {
+        if (m_window->isMinimized())
+            return;
+        if (m_currentPage == 0 || m_currentPage == 1 || m_currentPage == 2)
+            m_warehouse->loadState();
+    });
 
     m_taskTimer = new QTimer(this);
-    m_taskTimer->setInterval(2500);
+    m_taskTimer->setTimerType(Qt::VeryCoarseTimer);
+    m_taskTimer->setInterval(20000);
     connect(m_taskTimer, &QTimer::timeout, this, [this] {
-        m_tasksService->loadTasks();
+        if (m_window->isMinimized())
+            return;
+        if (m_currentPage == 0 || m_currentPage == 3)
+            m_tasksService->loadTasks();
     });
 
     m_logTimer = new QTimer(this);
-    m_logTimer->setInterval(5000);
+    m_logTimer->setTimerType(Qt::VeryCoarseTimer);
+    m_logTimer->setInterval(45000);
     connect(m_logTimer, &QTimer::timeout, this, [this] {
-        m_logService->loadLog();
+        if (m_window->isMinimized())
+            return;
+        if (m_currentPage == 0 || m_currentPage == 4)
+            m_logService->loadLog();
     });
 }
 
@@ -93,18 +107,13 @@ void MainController::connectSignals()
     });
     connect(m_window, &MainWindow::settingsRequested,
             this, &MainController::openSettings);
+    connect(m_window, &MainWindow::currentPageChanged, this, [this](int index) {
+        m_currentPage = index;
+        refreshCurrentPage(index);
+    });
     connect(m_window, &MainWindow::globalSearchRequested, this, [this](const QString &query) {
         m_window->setCurrentPage(1);
         m_productsPage->setSearchQuery(query);
-    });
-    connect(m_homePage, &HomePage::productsRequested, this, [this] {
-        m_window->setCurrentPage(1);
-    });
-    connect(m_homePage, &HomePage::mapRequested, this, [this] {
-        m_window->setCurrentPage(2);
-    });
-    connect(m_homePage, &HomePage::tasksRequested, this, [this] {
-        m_window->setCurrentPage(3);
     });
     connect(m_homePage, &HomePage::journalRequested, this, [this] {
         m_window->setCurrentPage(4);
@@ -193,6 +202,14 @@ void MainController::connectSignals()
         m_mapPage->setSummary(map.cellCount(), map.occupiedCount());
         m_cellCount = map.cellCount();
         m_occupiedCount = map.occupiedCount();
+        m_stockUnits = 0;
+        m_stockCapacity = 0;
+        for (const WarehouseZone &zone : map.zones) {
+            for (const WarehouseCell &cell : zone.cells) {
+                m_stockUnits += cell.total;
+                m_stockCapacity += cell.capacity;
+            }
+        }
         updateHomeMetrics();
 
         if (!m_selectedCell.address.isEmpty()) {
@@ -243,9 +260,12 @@ void MainController::connectSignals()
                         tr("Операция выполнена: %1 ед.").arg(moved), 5000);
                 }
                 refreshTasks();
-                m_warehouse->loadState();
-                refreshLog();
-                refreshProducts();
+                if (m_currentPage == 0 || m_currentPage == 1 || m_currentPage == 2)
+                    m_warehouse->loadState();
+                if (m_currentPage == 0 || m_currentPage == 4)
+                    refreshLog();
+                if (m_currentPage == 0 || m_currentPage == 1)
+                    refreshProducts();
             });
     connect(m_tasksService, &TaskService::taskCancelled, this,
             [this](const QString &taskId, bool already, const QString &message) {
@@ -291,6 +311,27 @@ void MainController::startPolling()
     m_stateTimer->start();
     m_taskTimer->start();
     m_logTimer->start();
+}
+
+void MainController::refreshCurrentPage(int index)
+{
+    switch (index) {
+    case 1:
+        m_warehouse->loadState();
+        m_warehouse->searchProducts(QString());
+        break;
+    case 2:
+        m_warehouse->loadState();
+        break;
+    case 3:
+        m_tasksService->loadTasks();
+        break;
+    case 4:
+        m_logService->loadLog();
+        break;
+    default:
+        break;
+    }
 }
 
 void MainController::loadAll()
@@ -368,7 +409,7 @@ void MainController::applyTaskFilter()
 void MainController::updateHomeMetrics()
 {
     m_homePage->setMetrics(m_productCount, m_cellCount, m_occupiedCount,
-                           m_newTaskCount, m_logCount);
+                           m_newTaskCount, m_logCount, m_stockUnits, m_stockCapacity);
 }
 
 void MainController::refreshLog()
