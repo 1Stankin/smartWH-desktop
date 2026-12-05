@@ -1,0 +1,51 @@
+name: Windows x64
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CL: /utf-8
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+
+      - name: Configure MSVC x64
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DSMARTWH_BUILD_TESTS=ON
+      - name: Build application and tests
+        id: compile
+        run: cmake --build build --config Release --parallel 2
+      - name: Run Qt operator workflow tests
+        env:
+          QT_LOGGING_TO_CONSOLE: '1'
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 150
+      - name: Package and launch installed and portable builds
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Version $env:RELEASE_VERSION
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-packages
+          path: |
+            build/dist/*-setup.exe
+            build/dist/*-portable.zip
+          if-no-files-found: error
+          compression-level: 0

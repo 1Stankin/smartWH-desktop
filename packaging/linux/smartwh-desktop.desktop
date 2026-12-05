@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Smart Warehouse
+Comment=Warehouse operator desktop client
+Comment[ru]=Рабочее место оператора склада
+Exec=smartWH-desktop
+Icon=smartwh-desktop
+Terminal=false
+Categories=Office;

@@ -1,0 +1,89 @@
+name: Desktop CI and release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          set -eu
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
+            version=${GITHUB_REF_NAME#v}
+          else
+            version=0.1.0-dev.${GITHUB_RUN_NUMBER}
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    uses: ./.github/workflows/linux.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: '*-packages'
+          path: dist
+          merge-multiple: true
+      - name: Archive sources and checksum all downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="smartWH-desktop-$VERSION"
+          for ext in AppImage deb exe zip; do
+            compgen -G "dist/*.$ext" >/dev/null
+          done
+          git archive --prefix="$name/" HEAD | gzip -n > "dist/$name-source.tar.gz"
+          git archive --prefix="$name/" --format=zip -o "dist/$name-source.zip" HEAD
+          cd dist
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          sha256sum --check SHA256SUMS
+      - name: Publish verified packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          flags=(--latest=false)
+          if [[ "$VERSION" == *-beta.* ]]; then flags+=(--prerelease); else flags=(--latest); fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft "${flags[@]}" --title "Smart Warehouse Desktop $VERSION" --notes-file docs/release-notes.md
+          fi
+          # Never replace assets in an already published release.
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release upload "$tag" dist/* --clobber
+          gh release edit "$tag" --draft=false "${flags[@]}"

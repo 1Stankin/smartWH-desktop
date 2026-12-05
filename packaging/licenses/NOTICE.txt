@@ -1,0 +1,14 @@
+Smart Warehouse Desktop
+Project license: Apache License 2.0 (LICENSE).
+Embedded Tabler Icons: MIT (Tabler-LICENSE.txt).
+Embedded fonts: Onest and IBM Plex Mono, SIL Open Font License 1.1.
+
+Qt is copyright The Qt Company Ltd and other contributors. The application
+dynamically links Qt. Qt libraries distributed with the application are
+replaceable under the GNU Lesser General Public License, version 3.
+See LGPL-3.0.txt and GPL-3.0.txt. Qt includes separately licensed third-party
+components; see the platform package's dependency notices and sources.
+
+Windows Qt source archive (6.8.3):
+https://download.qt.io/archive/qt/6.8/6.8.3/submodules/
+Linux distro Qt sources are available through that distro's source packages.
