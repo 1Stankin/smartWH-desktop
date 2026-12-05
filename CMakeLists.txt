@@ -4,6 +4,8 @@ project(smartWH-desktop VERSION 0.1 LANGUAGES CXX)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -13,6 +15,15 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
 set(PROJECT_SOURCES
     src/main.cpp
     resources.qrc
+    ui/mainwindow.ui
+    ui/homepage.ui
+    ui/productspage.ui
+    ui/mappage.ui
+    ui/taskspage.ui
+    ui/journalpage.ui
+    ui/taskdialog.ui
+    ui/confirmdialog.ui
+    ui/settingsdialog.ui
     src/types.h
     src/domain.h
     src/domain.cpp

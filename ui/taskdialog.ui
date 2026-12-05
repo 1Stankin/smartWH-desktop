@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>TaskDialog</class>
+ <widget class="QDialog" name="TaskDialog">
+  <property name="minimumSize">
+   <size>
+    <width>560</width>
+    <height>0</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>Новое задание</string>
+  </property>
+  <layout class="QVBoxLayout" name="dialogLayout">
+   <property name="leftMargin">
+    <number>24</number>
+   </property>
+   <property name="topMargin">
+    <number>22</number>
+   </property>
+   <property name="rightMargin">
+    <number>24</number>
+   </property>
+   <property name="bottomMargin">
+    <number>20</number>
+   </property>
+   <property name="spacing">
+    <number>14</number>
+   </property>
+   <item>
+    <widget class="QLabel" name="PageTitle">
+     <property name="text">
+      <string>Новое складское задание</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="PageSubtitle">
+     <property name="text">
+      <string>Операция появится в очереди и будет выполнена после подтверждения.</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QFormLayout" name="formLayout">
+     <property name="horizontalSpacing">
+      <number>18</number>
+     </property>
+     <property name="verticalSpacing">
+      <number>10</number>
+     </property>
+     <item row="0" column="0">
+      <widget class="QLabel" name="typeLabel">
+       <property name="text">
+        <string>Операция</string>
+       </property>
+       <property name="buddy">
+        <cstring>operationType</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QComboBox" name="operationType"></widget>
+     </item>
+     <item row="1" column="0">
+      <widget class="QLabel" name="productLabel">
+       <property name="text">
+        <string>Товар</string>
+       </property>
+       <property name="buddy">
+        <cstring>product</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="1">
+      <widget class="QComboBox" name="product"></widget>
+     </item>
+     <item row="2" column="0">
+      <widget class="QLabel" name="quantityLabel">
+       <property name="text">
+        <string>Количество</string>
+       </property>
+       <property name="buddy">
+        <cstring>quantity</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="1">
+      <widget class="QSpinBox" name="quantity">
+       <property name="minimum">
+        <number>1</number>
+       </property>
+       <property name="maximum">
+        <number>100000</number>
+       </property>
+       <property name="value">
+        <number>1</number>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="0">
+      <widget class="QLabel" name="fromLabel">
+       <property name="text">
+        <string>Откуда</string>
+       </property>
+       <property name="buddy">
+        <cstring>fromAddress</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="1">
+      <widget class="QLineEdit" name="fromAddress">
+       <property name="styleRole" stdset="0">
+        <string notr="true">CodeInput</string>
+       </property>
+       <property name="placeholderText">
+        <string>Например, A-1-1</string>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="0">
+      <widget class="QLabel" name="toLabel">
+       <property name="text">
+        <string>Куда</string>
+       </property>
+       <property name="buddy">
+        <cstring>toAddress</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="1">
+      <widget class="QLineEdit" name="toAddress">
+       <property name="styleRole" stdset="0">
+        <string notr="true">CodeInput</string>
+       </property>
+       <property name="placeholderText">
+        <string>Например, A-1-2</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="Muted">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttons">
+     <property name="standardButtons">
+      <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources></resources>
+ <connections></connections>
+</ui>

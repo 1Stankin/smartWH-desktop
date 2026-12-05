@@ -6,9 +6,10 @@
 #include <QPointF>
 #include <QWidget>
 
-class QLabel;
-class QListWidget;
-class QPushButton;
+#include <memory>
+
+namespace Ui { class MapPage; }
+
 class WarehouseMapModel;
 
 class WarehouseMapWidget : public QWidget
@@ -49,6 +50,7 @@ class MapPage : public QWidget
 
 public:
     explicit MapPage(QWidget *parent = nullptr);
+    ~MapPage() override;
 
     void setMapModel(WarehouseMapModel *model);
     void setSelectedCell(const WarehouseCell &cell);
@@ -67,23 +69,6 @@ private:
     void updateDetails();
     void updateLegendStyles();
 
-    WarehouseMapWidget *m_map = nullptr;
-    QLabel *m_mapSummary = nullptr;
-    QLabel *m_cellCode = nullptr;
-    QLabel *m_cellMeta = nullptr;
-    QLabel *m_total = nullptr;
-    QLabel *m_positions = nullptr;
-    QLabel *m_capacity = nullptr;
-    QLabel *m_fill = nullptr;
-    QLabel *m_hint = nullptr;
-    QLabel *m_legendFree = nullptr;
-    QLabel *m_legendLow = nullptr;
-    QLabel *m_legendMid = nullptr;
-    QLabel *m_legendHigh = nullptr;
-    QListWidget *m_products = nullptr;
-    QPushButton *m_refresh = nullptr;
-    QPushButton *m_place = nullptr;
-    QPushButton *m_move = nullptr;
-    QPushButton *m_pick = nullptr;
+    std::unique_ptr<Ui::MapPage> m_ui;
     WarehouseCell m_cell;
 };

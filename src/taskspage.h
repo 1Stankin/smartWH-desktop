@@ -38,7 +38,6 @@ private:
     QTableView *m_tasks = nullptr;
     TaskTableModel *m_model = nullptr;
     QLabel *m_count = nullptr;
-    QPushButton *m_refresh = nullptr;
     QPushButton *m_confirm = nullptr;
     QPushButton *m_cancel = nullptr;
 };

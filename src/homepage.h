@@ -5,8 +5,9 @@
 #include <QPixmap>
 #include <QWidget>
 
-class QLabel;
-class QTableWidget;
+#include <memory>
+
+namespace Ui { class HomePage; }
 
 class WarehouseFillChart : public QWidget
 {
@@ -31,6 +32,7 @@ class HomePage : public QWidget
 
 public:
     explicit HomePage(QWidget *parent = nullptr);
+    ~HomePage() override;
 
     void setMetrics(int products, int cells, int occupied, int newTasks, int operations,
                     int units, int capacity);
@@ -46,17 +48,6 @@ protected:
 private:
     void updateIcons();
 
-    QLabel *m_productsValue = nullptr;
-    QLabel *m_cellsValue = nullptr;
-    QLabel *m_tasksValue = nullptr;
-    QLabel *m_operationsValue = nullptr;
-    QLabel *m_fillCaption = nullptr;
-    WarehouseFillChart *m_fillChart = nullptr;
-    QLabel *m_statusTitle = nullptr;
-    QLabel *m_statusSubtitle = nullptr;
-    QLabel *m_statusDot = nullptr;
-    QTableWidget *m_recent = nullptr;
-    QLabel *m_recentEmpty = nullptr;
+    std::unique_ptr<Ui::HomePage> m_ui;
     QPixmap m_tile;
-    QList<QLabel *> m_metricIcons;
 };

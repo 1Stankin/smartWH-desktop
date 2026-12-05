@@ -150,7 +150,8 @@ QFrame#ConnectionPill[state="offline"] QLabel#ConnectionDot {
     background-color: #B74343;
 }
 
-QFrame#Card {
+QFrame#Card,
+QFrame[styleRole="Card"] {
     background-color: #FFFFFF;
     border: 1px solid #E6E6E6;
     border-radius: 16px;
@@ -162,24 +163,28 @@ QFrame#SummaryCard {
     border-radius: 12px;
 }
 
-QLabel#PageTitle {
+QLabel#PageTitle,
+QLabel[styleRole="PageTitle"] {
     color: #1F1F1F;
     font-size: 26px;
     font-weight: 800;
 }
 
-QLabel#PageSubtitle {
+QLabel#PageSubtitle,
+QLabel[styleRole="PageSubtitle"] {
     color: #666666;
     font-size: 13px;
 }
 
-QLabel#SectionTitle {
+QLabel#SectionTitle,
+QLabel[styleRole="SectionTitle"] {
     color: #1F1F1F;
     font-size: 15px;
     font-weight: 700;
 }
 
-QLabel#Muted {
+QLabel#Muted,
+QLabel[styleRole="Muted"] {
     color: #666666;
     font-size: 12px;
 }
@@ -422,23 +427,27 @@ QLabel#StatusSubtitle {
     font-size: 11px;
 }
 
-QFrame#MetricCard {
+QFrame#MetricCard,
+QFrame[styleRole="MetricCard"] {
     background-color: #FFFFFF;
     border: 1px solid #E6E6E6;
     border-radius: 16px;
 }
 
-QLabel#MetricIcon {
+QLabel#MetricIcon,
+QLabel[styleRole="MetricIcon"] {
     background-color: #FDECEC;
     border-radius: 12px;
 }
 
-QLabel#MetricCaption {
+QLabel#MetricCaption,
+QLabel[styleRole="MetricCaption"] {
     color: #666666;
     font-size: 11px;
 }
 
-QLabel#MetricValue {
+QLabel#MetricValue,
+QLabel[styleRole="MetricValue"] {
     color: #1F1F1F;
     font-family: "IBM Plex Mono", monospace;
     font-size: 21px;
@@ -465,7 +474,8 @@ QTableWidget#RecentTable {
     selection-color: #1F1F1F;
 }
 
-QLineEdit#CodeInput {
+QLineEdit#CodeInput,
+QLineEdit[styleRole="CodeInput"] {
     font-family: "IBM Plex Mono", monospace;
 }
 

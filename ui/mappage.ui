@@ -1,0 +1,448 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MapPage</class>
+ <widget class="QWidget" name="MapPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1080</width>
+    <height>745</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="MapPageLayout" stretch="0,1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>14</number>
+   </property>
+   <property name="topMargin">
+    <number>22</number>
+   </property>
+   <property name="rightMargin">
+    <number>14</number>
+   </property>
+   <property name="bottomMargin">
+    <number>24</number>
+   </property>
+   <item>
+    <layout class="QHBoxLayout" name="mapPageHeader">
+     <item>
+      <layout class="QVBoxLayout" name="mapHeading">
+       <property name="spacing">
+        <number>3</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="mapPageTitle">
+         <property name="styleRole" stdset="0">
+          <string notr="true">PageTitle</string>
+         </property>
+         <property name="text">
+          <string>Карта склада</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="mapPageSubtitle">
+         <property name="styleRole" stdset="0">
+          <string notr="true">PageSubtitle</string>
+         </property>
+         <property name="text">
+          <string>Условная схема стеллажных блоков и проходов. Нажмите на ячейку или наведите курсор для подсказки.</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <spacer name="mapPageHeaderStretch">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="refreshButton">
+       <property name="text">
+        <string>Обновить</string>
+       </property>
+       <property name="variant" stdset="0">
+        <string notr="true">secondary</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="mapContentLayout" stretch="1,0">
+     <property name="spacing">
+      <number>16</number>
+     </property>
+     <item>
+      <widget class="QFrame" name="mapCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">Card</string>
+       </property>
+       <layout class="QVBoxLayout" name="mapCardLayout" stretch="0,1,0">
+        <property name="spacing">
+         <number>10</number>
+        </property>
+        <property name="leftMargin">
+         <number>18</number>
+        </property>
+        <property name="topMargin">
+         <number>18</number>
+        </property>
+        <property name="rightMargin">
+         <number>18</number>
+        </property>
+        <property name="bottomMargin">
+         <number>18</number>
+        </property>
+        <item>
+         <layout class="QHBoxLayout" name="mapCardHeader">
+          <item>
+           <widget class="QLabel" name="mapCardTitle">
+            <property name="styleRole" stdset="0">
+             <string notr="true">SectionTitle</string>
+            </property>
+            <property name="text">
+             <string>План склада</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="mapCardHeaderStretch">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint">
+             <size>
+              <width>0</width>
+              <height>0</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QLabel" name="mapSummary">
+            <property name="styleRole" stdset="0">
+             <string notr="true">Muted</string>
+            </property>
+            <property name="text">
+             <string>Ячеек: —</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="WarehouseMapWidget" name="warehouseMap">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>480</width>
+            <height>360</height>
+           </size>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="legendLayout">
+          <property name="spacing">
+           <number>16</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="legendFree">
+            <property name="text">
+             <string>● Свободно</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="legendLow">
+            <property name="text">
+             <string>● до 50%</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="legendMid">
+            <property name="text">
+             <string>● 50–85%</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="legendHigh">
+            <property name="text">
+             <string>● 85%+</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="legendStretch">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint">
+             <size>
+              <width>0</width>
+              <height>0</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QFrame" name="cellDetailsCard">
+       <property name="styleRole" stdset="0">
+        <string notr="true">Card</string>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>320</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>320</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <layout class="QVBoxLayout" name="cellDetailsLayout" stretch="0,0,0,0,0,1,0,0,0,0">
+        <property name="spacing">
+         <number>10</number>
+        </property>
+        <property name="leftMargin">
+         <number>18</number>
+        </property>
+        <property name="topMargin">
+         <number>18</number>
+        </property>
+        <property name="rightMargin">
+         <number>18</number>
+        </property>
+        <property name="bottomMargin">
+         <number>18</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="cellDetailsTitle">
+          <property name="styleRole" stdset="0">
+           <string notr="true">SectionTitle</string>
+          </property>
+          <property name="text">
+           <string>Выбранная ячейка</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="CellCode">
+          <property name="text">
+           <string>—</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="cellMetadata">
+          <property name="styleRole" stdset="0">
+           <string notr="true">Muted</string>
+          </property>
+          <property name="text">
+           <string>Нажмите на ячейку карты</string>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QGridLayout" name="cellMetricsLayout">
+          <property name="horizontalSpacing">
+           <number>12</number>
+          </property>
+          <property name="verticalSpacing">
+           <number>7</number>
+          </property>
+          <item row="0" column="0">
+           <widget class="QLabel" name="totalCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">Muted</string>
+            </property>
+            <property name="text">
+             <string>Всего единиц</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1" alignment="Qt::AlignRight">
+           <widget class="QLabel" name="totalValue">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="positionsCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">Muted</string>
+            </property>
+            <property name="text">
+             <string>Позиций</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1" alignment="Qt::AlignRight">
+           <widget class="QLabel" name="positionsValue">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="capacityCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">Muted</string>
+            </property>
+            <property name="text">
+             <string>Ёмкость</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1" alignment="Qt::AlignRight">
+           <widget class="QLabel" name="capacityValue">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="fillCaption">
+            <property name="styleRole" stdset="0">
+             <string notr="true">Muted</string>
+            </property>
+            <property name="text">
+             <string>Заполнено</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1" alignment="Qt::AlignRight">
+           <widget class="QLabel" name="fillValue">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="cellProductsTitle">
+          <property name="styleRole" stdset="0">
+           <string notr="true">Muted</string>
+          </property>
+          <property name="text">
+           <string>Содержимое</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QListWidget" name="CellProducts">
+          <property name="minimumSize">
+           <size>
+            <width>0</width>
+            <height>120</height>
+           </size>
+          </property>
+          <property name="focusPolicy">
+           <enum>Qt::NoFocus</enum>
+          </property>
+          <property name="selectionMode">
+           <enum>QAbstractItemView::NoSelection</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="cellHint">
+          <property name="styleRole" stdset="0">
+           <string notr="true">Muted</string>
+          </property>
+          <property name="text">
+           <string>Выберите ячейку на карте.</string>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="placeButton">
+          <property name="text">
+           <string>Разместить сюда</string>
+          </property>
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="variant" stdset="0">
+           <string notr="true">secondary</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="moveButton">
+          <property name="text">
+           <string>Переместить</string>
+          </property>
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="toolTip">
+           <string>Переместить товар из выбранной ячейки</string>
+          </property>
+          <property name="variant" stdset="0">
+           <string notr="true">secondary</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="pickButton">
+          <property name="text">
+           <string>Отобрать отсюда</string>
+          </property>
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>WarehouseMapWidget</class>
+   <extends>QWidget</extends>
+   <header>mappage.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources />
+ <connections />
+</ui>

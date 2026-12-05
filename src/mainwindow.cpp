@@ -1,148 +1,36 @@
 #include "mainwindow.h"
 #include "theme.h"
+#include "ui_mainwindow.h"
 
 #include <QApplication>
 #include <QFrame>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QPushButton>
-#include <QSize>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTimer>
-#include <QVBoxLayout>
 
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
-    setWindowTitle(tr("Smart Warehouse — оператор склада"));
-    resize(1380, 860);
-    setMinimumSize(1120, 700);
+    Ui::MainWindow ui;
+    ui.setupUi(this);
+    m_navigation = ui.Navigation;
+    m_stack = ui.Content;
+    m_connection = ui.ConnectionPill;
+    m_connectionText = ui.ConnectionText;
+    m_search = ui.GlobalSearch;
+    m_themeButton = ui.ThemeButton;
+    m_settingsButton = ui.settingsButton;
+    m_logo = ui.BrandLogo;
 
-    auto *central = new QWidget(this);
-    auto *root = new QHBoxLayout(central);
-    root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(0);
-
-    auto *sidebar = new QFrame(central);
-    sidebar->setObjectName(QStringLiteral("Sidebar"));
-    sidebar->setFixedWidth(244);
-    auto *sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->setContentsMargins(16, 22, 16, 16);
-    sidebarLayout->setSpacing(10);
-
-    auto *brandRow = new QHBoxLayout;
-    brandRow->setSpacing(10);
-    auto *logo = new QLabel(sidebar);
-    logo->setObjectName(QStringLiteral("BrandLogo"));
-    logo->setAlignment(Qt::AlignCenter);
-    logo->setFixedSize(42, 42);
-    m_logo = logo;
-    auto *brandText = new QVBoxLayout;
-    brandText->setSpacing(1);
-    auto *brandTitle = new QLabel(tr("Smart Warehouse"), sidebar);
-    brandTitle->setObjectName(QStringLiteral("BrandTitle"));
-    auto *brandSubtitle = new QLabel(tr("WMS · склад №1"), sidebar);
-    brandSubtitle->setObjectName(QStringLiteral("BrandSubtitle"));
-    brandText->addWidget(brandTitle);
-    brandText->addWidget(brandSubtitle);
-    brandRow->addWidget(logo);
-    brandRow->addLayout(brandText, 1);
-
-    m_navigation = new QListWidget(sidebar);
-    m_navigation->setObjectName(QStringLiteral("Navigation"));
-    m_navigation->setFocusPolicy(Qt::NoFocus);
-    m_navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_navigation->setSpacing(3);
-    m_navigation->setIconSize(QSize(18, 18));
-
-    auto *settingsButton = new QPushButton(tr("Настройки"), sidebar);
-    settingsButton->setProperty("variant", QStringLiteral("sidebar"));
-    settingsButton->setIconSize(QSize(18, 18));
-    m_settingsButton = settingsButton;
-
-    sidebarLayout->addLayout(brandRow);
-    sidebarLayout->addSpacing(18);
-    sidebarLayout->addWidget(m_navigation, 1);
-    sidebarLayout->addWidget(settingsButton);
-
-    auto *content = new QWidget(central);
-    auto *contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(0, 0, 0, 0);
-    contentLayout->setSpacing(0);
-
-    constexpr int topControlHeight = 40;
-    constexpr int topBarInset = Theme::ContentInset;
-    auto *topBar = new QFrame(content);
-    topBar->setObjectName(QStringLiteral("TopBar"));
-    topBar->setFixedHeight(topControlHeight + 2 * topBarInset);
-    auto *topLayout = new QHBoxLayout(topBar);
-    topLayout->setContentsMargins(topBarInset, topBarInset, topBarInset, topBarInset);
-    topLayout->setSpacing(topBarInset);
-
-    m_search = new QLineEdit(topBar);
-    m_search->setObjectName(QStringLiteral("GlobalSearch"));
-    m_search->setPlaceholderText(tr("Поиск товаров, SKU или штрихкода…"));
-    m_search->setClearButtonEnabled(true);
-    m_search->setFixedHeight(topControlHeight);
-    m_search->setMaximumWidth(520);
-
-    m_connection = new QFrame(topBar);
-    m_connection->setObjectName(QStringLiteral("ConnectionPill"));
-    m_connection->setProperty("state", QStringLiteral("pending"));
-    m_connection->setFixedHeight(topControlHeight);
-    m_connection->setMinimumWidth(160);
-    m_connection->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
-    auto *connectionLayout = new QHBoxLayout(m_connection);
-    connectionLayout->setContentsMargins(12, 0, 12, 0);
-    connectionLayout->setSpacing(8);
-    connectionLayout->setAlignment(Qt::AlignCenter);
-    auto *connectionDot = new QLabel(m_connection);
-    connectionDot->setObjectName(QStringLiteral("ConnectionDot"));
-    connectionDot->setFixedSize(8, 8);
-    m_connectionText = new QLabel(tr("Подключение…"), m_connection);
-    m_connectionText->setObjectName(QStringLiteral("ConnectionText"));
-    connectionLayout->addWidget(connectionDot);
-    connectionLayout->addWidget(m_connectionText);
-
-    m_themeButton = new QPushButton(topBar);
-    m_themeButton->setObjectName(QStringLiteral("ThemeButton"));
-    m_themeButton->setProperty("variant", QStringLiteral("secondary"));
-    m_themeButton->setFixedSize(topControlHeight, topControlHeight);
-    m_themeButton->setIconSize(QSize(20, 20));
-    m_themeButton->setFocusPolicy(Qt::TabFocus);
-    m_themeButton->setAccessibleName(tr("Переключить тему"));
-    m_themeButton->setToolTip(tr("Переключить светлую и тёмную тему"));
-    m_themeButton->setCursor(Qt::PointingHandCursor);
-
-    topLayout->addWidget(m_search);
-    topLayout->addStretch();
-    topLayout->addWidget(m_connection);
-    topLayout->addWidget(m_themeButton);
-
-    m_stack = new QStackedWidget(content);
-    m_stack->setObjectName(QStringLiteral("Content"));
-    auto *topBarDivider = new QFrame(content);
-    topBarDivider->setObjectName(QStringLiteral("TopBarDivider"));
-    topBarDivider->setFixedHeight(1);
-    contentLayout->addWidget(topBar);
-    contentLayout->addWidget(topBarDivider);
-    contentLayout->addWidget(m_stack, 1);
-
-    root->addWidget(sidebar);
-    root->addWidget(content, 1);
-    setCentralWidget(central);
-
-    statusBar()->setSizeGripEnabled(false);
     statusBar()->showMessage(tr("Готово"));
-
-    connect(settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
+    connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::settingsRequested);
     connect(m_navigation, &QListWidget::currentRowChanged,
             m_stack, &QStackedWidget::setCurrentIndex);
     connect(m_navigation, &QListWidget::currentRowChanged, this, [this](int row) {
