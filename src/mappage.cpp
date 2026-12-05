@@ -25,6 +25,7 @@ constexpr qreal minZoom = 1.0;
 constexpr qreal maxZoom = 8.0;
 constexpr qreal zoomStep = 1.25;
 constexpr qreal addressZoom = 2.5;
+constexpr qreal labelEmInMapUnits = 0.14;
 
 QPointF mousePosition(const QMouseEvent &event)
 {
@@ -285,17 +286,26 @@ void WarehouseMapWidget::paintEvent(QPaintEvent *event)
     }
 
     QFont labelFont = font();
-    labelFont.setPixelSize(10);
+    labelFont.setPixelSize(qMax(1, qRound(labelEmInMapUnits * view.m11())));
     labelFont.setBold(true);
     painter.setFont(labelFont);
+    const QFontMetricsF metrics(labelFont, this);
     painter.setPen(muted);
     for (const LayoutLabel &label : m_layout.labels) {
         const QPointF anchor = view.map(label.anchor);
         QString textLabel = tr("ЗОНА %1").arg(label.zone);
         if (!label.aisle.isEmpty() && label.aisle != QStringLiteral("—"))
             textLabel += tr("  ·  ПРОХОД %1").arg(label.aisle);
-        const QRectF labelRect(anchor.x() - 160, anchor.y() - 18, 320, 18);
-        painter.drawText(labelRect, Qt::AlignHCenter | Qt::AlignBottom, textLabel);
+        const qreal textWidth = metrics.horizontalAdvance(textLabel);
+        const qreal availableWidth = qMax(1.0, width() - 2 * mapPadding);
+        painter.save();
+        painter.translate(anchor);
+        if (textWidth > availableWidth) {
+            const qreal scale = availableWidth / textWidth;
+            painter.scale(scale, scale);
+        }
+        painter.drawText(QPointF(-textWidth / 2, -metrics.descent()), textLabel);
+        painter.restore();
     }
 }
 

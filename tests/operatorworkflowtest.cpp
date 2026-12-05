@@ -4,6 +4,7 @@
 #include "maincontroller.h"
 #include "mainwindow.h"
 #include "mappage.h"
+#include "models.h"
 #include "services.h"
 #include "theme.h"
 
@@ -30,6 +31,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrlQuery>
+#include <QWheelEvent>
 #include <QtTest>
 
 namespace {
@@ -152,6 +154,58 @@ private slots:
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
         QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settings.path());
         Theme::installStyle();
+    }
+
+    void mapLabelScalesWithZoom()
+    {
+        WarehouseZone zone;
+        zone.name = QStringLiteral("A");
+        WarehouseCell cell;
+        cell.zone = zone.name;
+        cell.column = 1;
+        cell.aisle = 1;
+        cell.address = QStringLiteral("A-1-1");
+        zone.cells.append(cell);
+        WarehouseMap map;
+        map.zones.append(zone);
+        WarehouseMapModel model;
+        WarehouseMapWidget widget;
+        widget.resize(820, 500);
+        widget.setModel(&model);
+
+        // Only the zone name changes between these renders. Its pixels locate the label.
+        const auto labelInk = [&] {
+            auto render = [&](const QString &name) {
+                map.zones[0].name = name;
+                map.zones[0].cells[0].zone = name;
+                model.setMap(map);
+                QImage image(widget.size(), QImage::Format_ARGB32_Premultiplied);
+                image.fill(Qt::transparent);
+                widget.render(&image);
+                return image;
+            };
+            const QImage a = render(QStringLiteral("A"));
+            const QImage b = render(QStringLiteral("B"));
+            QRect ink;
+            for (int y = 0; y < a.height(); ++y) {
+                const auto *left = reinterpret_cast<const QRgb *>(a.constScanLine(y));
+                const auto *right = reinterpret_cast<const QRgb *>(b.constScanLine(y));
+                for (int x = 0; x < a.width(); ++x) {
+                    if (left[x] != right[x])
+                        ink |= QRect(x, y, 1, 1);
+                }
+            }
+            return ink;
+        };
+        const QRect overview = labelInk();
+        QVERIFY(!overview.isEmpty());
+        const QPoint anchor = overview.center();
+        QWheelEvent wheel(anchor, widget.mapToGlobal(anchor), {}, QPoint(0, 480),
+                          Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(&widget, &wheel);
+        QVERIFY(labelInk().height() >= overview.height() * 2);
+        widget.resetView();
+        QCOMPARE(labelInk(), overview);
     }
 
     void pagesFitAfterWindowResize()
