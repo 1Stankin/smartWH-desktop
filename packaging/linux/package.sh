@@ -38,7 +38,7 @@ Priority: optional
 Description: Smart Warehouse desktop client
  Qt application for managing warehouse inventory, operations and tasks.
 CONTROL
-dpkg-deb --root-owner-group --build "$pkg" "$output/smartwh-desktop_${debversion}_amd64.deb"
+dpkg-deb --root-owner-group --build "$pkg" "$output/smartwh-desktop_${version}_amd64.deb"
 
 # All three upstream packaging binaries are identified by release and checksum.
 tools=${SMARTWH_APPIMAGE_TOOLS:-"$work/tools"}
@@ -70,6 +70,7 @@ mkdir -p "$work/bin"
 ln -s "$work/linuxdeploy-plugin-qt/squashfs-root/AppRun" "$work/bin/linuxdeploy-plugin-qt"
 export PATH="$work/bin:$PATH"
 export QMAKE=/usr/lib/qt5/bin/qmake
+export EXTRA_QT_MODULES=svg
 appdir="$work/AppDir"
 mkdir "$appdir"
 cp -r "$pkg/usr" "$appdir/"
