@@ -1,6 +1,7 @@
 #include "dialogs.h"
 #include "appconfig.h"
 #include "domain.h"
+#include "theme.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -47,10 +48,12 @@ QString productLabel(const Product &product)
 
 TaskDialog::TaskDialog(const QList<Product> &products,
                        const QHash<QString, int> &availableAtSource,
+                       const QHash<QString, int> &freeCapacityAtTarget,
                        const TaskDraft &preset, QWidget *parent)
     : QDialog(parent)
     , m_products(products)
     , m_availableAtSource(availableAtSource)
+    , m_freeCapacityAtTarget(freeCapacityAtTarget)
 {
     setWindowTitle(tr("Новое задание"));
     setMinimumWidth(560);
@@ -99,7 +102,12 @@ TaskDialog::TaskDialog(const QList<Product> &products,
     m_availability = new QLabel;
     m_availability->setObjectName(QStringLiteral("Muted"));
     m_availability->setWordWrap(true);
+    m_capacityHint = new QLabel;
+    m_capacityHint->setObjectName(QStringLiteral("Muted"));
+    m_capacityHint->setWordWrap(true);
+    m_capacityHint->setVisible(false);
     root->addWidget(m_availability);
+    root->addWidget(m_capacityHint);
 
     auto *buttons = makeButtons(this, tr("Создать"));
     m_ok = buttons->button(QDialogButtonBox::Ok);
@@ -121,13 +129,21 @@ TaskDialog::TaskDialog(const QList<Product> &products,
     }
     updateAvailability();
     m_quantity->setValue(qBound(1, qMax(1, preset.quantity), m_quantity->maximum()));
+    updateTargetCapacity();
 
     connect(m_type, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
         updateAddressFields();
         updateProductList();
+        updateTargetCapacity();
     });
     connect(m_product, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
         updateAvailability();
+    });
+    connect(m_to, &QLineEdit::textChanged, this, [this] {
+        updateTargetCapacity();
+    });
+    connect(m_quantity, qOverload<int>(&QSpinBox::valueChanged), this, [this] {
+        updateTargetCapacity();
     });
 }
 
@@ -170,6 +186,20 @@ void TaskDialog::accept()
         QMessageBox::warning(this, tr("Новое задание"),
                              tr("Адреса источника и назначения должны различаться."));
         return;
+    }
+    if (taskTypeHasTarget(result.type) && !m_freeCapacityAtTarget.isEmpty()) {
+        const auto it = m_freeCapacityAtTarget.constFind(result.toAddress);
+        if (it != m_freeCapacityAtTarget.constEnd()
+            && result.quantity > qMax(0, it.value())) {
+            const int free = qMax(0, it.value());
+            QMessageBox::warning(
+                this, tr("Новое задание"),
+                free == 0 ? tr("Ячейка %1 заполнена.").arg(result.toAddress)
+                          : tr("В ячейке %1 свободно только %2 ед.")
+                                .arg(result.toAddress)
+                                .arg(free));
+            return;
+        }
     }
     if (taskTypeHasSource(result.type) && !m_availableAtSource.isEmpty()) {
         const int available = m_availableAtSource.value(result.sku, 0);
@@ -232,11 +262,9 @@ void TaskDialog::updateProductList()
 
     if (m_product->count() == 0) {
         m_product->addItem(tr("Нет доступных товаров"), QString());
-        m_ok->setEnabled(false);
     } else {
         const int previousIndex = m_product->findData(previous);
         m_product->setCurrentIndex(previousIndex >= 0 ? previousIndex : 0);
-        m_ok->setEnabled(true);
     }
     updateAvailability();
 }
@@ -250,7 +278,7 @@ void TaskDialog::updateAvailability()
     if (!sourceLimited) {
         m_availability->setVisible(false);
         m_quantity->setMaximum(100000);
-        m_ok->setEnabled(!sku.isEmpty());
+        updateOkState();
         return;
     }
 
@@ -272,12 +300,83 @@ void TaskDialog::updateAvailability()
         m_quantity->setMaximum(qMin(available, 100000));
         if (m_quantity->value() > m_quantity->maximum())
             m_quantity->setValue(m_quantity->maximum());
-        m_ok->setEnabled(true);
     } else {
         m_availability->setText(tr("В выбранной ячейке нет этого товара."));
         m_quantity->setMaximum(1);
-        m_ok->setEnabled(false);
     }
+    updateOkState();
+}
+
+void TaskDialog::updateTargetCapacity()
+{
+    const TaskType type = taskTypeFromKey(m_type->currentData().toString());
+    if (!taskTypeHasTarget(type) || m_freeCapacityAtTarget.isEmpty()) {
+        m_capacityHint->clear();
+        m_capacityHint->setVisible(false);
+        m_capacityHint->setStyleSheet({});
+        updateOkState();
+        return;
+    }
+
+    const QString address = normalizeAddress(m_to->text());
+    if (address.isEmpty()) {
+        m_capacityHint->clear();
+        m_capacityHint->setVisible(false);
+        m_capacityHint->setStyleSheet({});
+        updateOkState();
+        return;
+    }
+
+    const auto it = m_freeCapacityAtTarget.constFind(address);
+    if (it == m_freeCapacityAtTarget.constEnd()) {
+        m_capacityHint->clear();
+        m_capacityHint->setVisible(false);
+        m_capacityHint->setStyleSheet({});
+        updateOkState();
+        return;
+    }
+
+    const int free = qMax(0, it.value());
+    const int quantity = m_quantity->value();
+    const bool fits = quantity <= free;
+    m_capacityHint->setVisible(true);
+    if (fits) {
+        m_capacityHint->setText(
+            tr("Свободно в ячейке %1: %2 ед.").arg(address).arg(free));
+        m_capacityHint->setStyleSheet({});
+    } else {
+        m_capacityHint->setText(free == 0
+            ? tr("Ячейка %1 заполнена.").arg(address)
+            : tr("В ячейке %1 свободно только %2 ед.").arg(address).arg(free));
+        m_capacityHint->setStyleSheet(
+            QStringLiteral("color: %1;")
+                .arg(Theme::instance().color(Theme::Role::Danger).name()));
+    }
+    updateOkState();
+}
+
+void TaskDialog::updateOkState()
+{
+    const TaskType type = taskTypeFromKey(m_type->currentData().toString());
+    const QString sku = m_product->currentData().toString();
+    bool ok = !sku.isEmpty();
+
+    if (taskTypeHasSource(type) && !m_availableAtSource.isEmpty()) {
+        const int available = m_availableAtSource.value(sku, 0);
+        if (m_quantity->value() > available)
+            ok = false;
+    }
+
+    if (taskTypeHasTarget(type) && !m_freeCapacityAtTarget.isEmpty()) {
+        const QString address = normalizeAddress(m_to->text());
+        const auto it = m_freeCapacityAtTarget.constFind(address);
+        if (it != m_freeCapacityAtTarget.constEnd()
+            && m_quantity->value() > qMax(0, it.value())) {
+            ok = false;
+        }
+    }
+
+    m_ok->setEnabled(ok);
 }
 
 ConfirmDialog::ConfirmDialog(const Task &task, QWidget *parent)

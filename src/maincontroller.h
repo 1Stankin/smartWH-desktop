@@ -51,6 +51,7 @@ private:
     void cancelTask(const QString &taskId);
     bool validateDraft(const TaskDraft &draft, QString *error) const;
     QHash<QString, int> availabilityForAddress(const QString &address) const;
+    QHash<QString, int> freeCapacityByAddress() const;
     void openConfirmDialog(const QString &taskId);
     void openSettings();
     void showError(const QString &title, const QString &message);
