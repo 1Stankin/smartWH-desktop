@@ -10,7 +10,7 @@
     <height>745</height>
    </rect>
   </property>
-  <layout class="QVBoxLayout" name="HomePageLayout" stretch="0,0,0,1">
+  <layout class="QVBoxLayout" name="HomePageLayout" stretch="0,0,1">
    <property name="spacing">
     <number>16</number>
    </property>
@@ -68,62 +68,25 @@
        </property>
       </spacer>
      </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QFrame" name="StatusBanner">
-     <property name="state" stdset="0">
-      <string notr="true">pending</string>
-     </property>
-     <layout class="QHBoxLayout" name="statusLayout" stretch="0,1">
-      <property name="spacing">
-       <number>12</number>
-      </property>
-      <property name="leftMargin">
-       <number>16</number>
-      </property>
-      <property name="topMargin">
-       <number>12</number>
-      </property>
-      <property name="rightMargin">
-       <number>16</number>
-      </property>
-      <property name="bottomMargin">
-       <number>12</number>
-      </property>
-      <item>
-       <widget class="QLabel" name="StatusDot">
-        <property name="text">
-         <string>●</string>
-        </property>
-        <property name="state" stdset="0">
-         <string notr="true">pending</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <layout class="QVBoxLayout" name="statusTextLayout">
-        <property name="spacing">
-         <number>1</number>
-        </property>
+     <item alignment="Qt::AlignRight|Qt::AlignVCenter">
+      <widget class="QFrame" name="StatusBanner">
+       <property name="sizePolicy"><sizepolicy hsizetype="Fixed" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+       <layout class="QHBoxLayout" name="statusLayout">
+        <property name="spacing"><number>7</number></property>
+        <property name="leftMargin"><number>11</number></property>
+        <property name="topMargin"><number>5</number></property>
+        <property name="rightMargin"><number>13</number></property>
+        <property name="bottomMargin"><number>5</number></property>
         <item>
-         <widget class="QLabel" name="StatusTitle">
-          <property name="text">
-           <string>Подключение к серверу</string>
-          </property>
+         <widget class="QLabel" name="StatusDot">
+          <property name="text"><string notr="true">●</string></property>
          </widget>
         </item>
-        <item>
-         <widget class="QLabel" name="StatusSubtitle">
-          <property name="text">
-           <string>Проверяем состояние склада</string>
-          </property>
-         </widget>
-        </item>
+        <item><widget class="QLabel" name="StatusTitle"/></item>
        </layout>
-      </item>
-     </layout>
-    </widget>
+      </widget>
+     </item>
+    </layout>
    </item>
    <item>
     <layout class="QGridLayout" name="metricsLayout" columnstretch="1,1,1,1">

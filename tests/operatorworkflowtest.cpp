@@ -1,6 +1,7 @@
 #include "apiclient.h"
 #include "appconfig.h"
 #include "dialogs.h"
+#include "homepage.h"
 #include "maincontroller.h"
 #include "mainwindow.h"
 #include "mappage.h"
@@ -1312,6 +1313,50 @@ private slots:
             QVERIFY(oldResponseClosed.wait());
         QTest::qWait(100);
         QCOMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("12 шт."));
+    }
+
+    void connectionStatusLivesInHomeHeading()
+    {
+        AppConfig config;
+        MainWindow window;
+        MainController controller(&config, &window);
+        auto *home = window.findChild<HomePage *>();
+        auto *api = controller.findChild<ApiClient *>();
+        auto *bar = window.findChild<QWidget *>("TopBar");
+        QVERIFY(home && api && bar);
+
+        auto *header = home->findChild<QLayout *>("headerLayout");
+        auto *badge = home->findChild<QFrame *>("StatusBanner");
+        auto *refresh = bar->findChild<QPushButton *>("refreshPageButton");
+        QVERIFY(header && badge && refresh);
+        QVERIFY(header->indexOf(badge) >= 0);
+        QVERIFY(!bar->findChild<QWidget *>("ConnectionPill"));
+        QCOMPARE(window.findChildren<QFrame *>("StatusBanner").size(), 1);
+        auto *title = badge->findChild<QLabel *>("StatusTitle");
+        QVERIFY(title);
+
+        window.resize(760, 480);
+        window.show();
+        QCOMPARE(title->text(), connectionStatusText(ConnectionStatus::Checking));
+        QStringList hints;
+        for (const auto state : {ConnectionStatus::Online, ConnectionStatus::Offline, ConnectionStatus::Checking}) {
+            api->connectionStateChanged(state);
+            QApplication::processEvents();
+            QCOMPARE(title->text(), connectionStatusText(state));
+            QCOMPARE(badge->property("state").toString(), connectionStatusProperty(state));
+            QVERIFY(badge->accessibleName().contains(title->text()));
+            QVERIFY(!badge->toolTip().isEmpty());
+            QVERIFY(!hints.contains(badge->toolTip()));
+            hints.append(badge->toolTip());
+
+            QVERIFY(title->width() >= title->sizeHint().width());
+            const auto *hit = window.childAt(title->mapTo(&window, title->rect().center()));
+            QVERIFY(hit && (hit == badge || badge->isAncestorOf(hit)));
+        }
+        window.setCurrentPage(1);
+        QVERIFY(!badge->isVisible());
+        QVERIFY(refresh->isVisible() && refresh->isEnabled());
+        QCOMPARE(window.childAt(refresh->mapTo(&window, refresh->rect().center())), static_cast<QWidget *>(refresh));
     }
 
     void refreshTargetsActivePage_data()

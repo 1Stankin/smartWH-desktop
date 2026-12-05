@@ -108,49 +108,6 @@ QLineEdit#GlobalSearch:focus {
     background-color: #2F2F2F;
 }
 
-QFrame#ConnectionPill {
-    background-color: #2A2A2A;
-    border: 1px solid #3A3A3A;
-    border-radius: 10px;
-}
-
-QLabel#ConnectionText {
-    color: #B0B0B0;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-QLabel#ConnectionDot {
-    background-color: #929292;
-    border-radius: 4px;
-}
-
-QFrame#ConnectionPill[state="online"] {
-    background-color: #242F27;
-    border-color: #354C3B;
-}
-
-QFrame#ConnectionPill[state="online"] QLabel#ConnectionText {
-    color: #A4CDA9;
-}
-
-QFrame#ConnectionPill[state="online"] QLabel#ConnectionDot {
-    background-color: #70A978;
-}
-
-QFrame#ConnectionPill[state="offline"] {
-    background-color: #382727;
-    border-color: #553838;
-}
-
-QFrame#ConnectionPill[state="offline"] QLabel#ConnectionText {
-    color: #E5ABAB;
-}
-
-QFrame#ConnectionPill[state="offline"] QLabel#ConnectionDot {
-    background-color: #D48080;
-}
-
 QFrame#Card,
 QFrame[styleRole="Card"] {
     background-color: #2A2A2A;
@@ -425,43 +382,46 @@ QMessageBox {
 }
 
 QFrame#StatusBanner {
-    background-color: #243A28;
-    border: 1px solid #2E5A35;
-    border-radius: 14px;
-}
-
-QFrame#StatusBanner[state="offline"] {
-    background-color: #3A1F23;
-    border: 1px solid #5A2B30;
-}
-
-QFrame#StatusBanner[state="pending"] {
     background-color: #2A2A2A;
-    border: 1px solid #3A3A3A;
-}
-
-QLabel#StatusDot {
-    color: #4CAF50;
-    font-size: 15px;
-}
-
-QLabel#StatusDot[state="offline"] {
-    color: #D32F2F;
-}
-
-QLabel#StatusDot[state="pending"] {
-    color: #777777;
+    border: 1px solid #464646;
+    border-radius: 13px;
 }
 
 QLabel#StatusTitle {
-    color: #EAEAEA;
+    color: #C8C8C8;
     font-size: 13px;
     font-weight: 700;
 }
 
-QLabel#StatusSubtitle {
-    color: #B0B0B0;
-    font-size: 11px;
+QLabel#StatusDot {
+    color: #A0A0A0;
+    font-size: 15px;
+}
+
+QFrame#StatusBanner[state="online"] {
+    background-color: #242F27;
+    border-color: #354C3B;
+}
+
+QFrame#StatusBanner[state="online"] QLabel#StatusTitle {
+    color: #A4CDA9;
+}
+
+QFrame#StatusBanner[state="online"] QLabel#StatusDot {
+    color: #70A978;
+}
+
+QFrame#StatusBanner[state="offline"] {
+    background-color: #382727;
+    border-color: #553838;
+}
+
+QFrame#StatusBanner[state="offline"] QLabel#StatusTitle {
+    color: #E5ABAB;
+}
+
+QFrame#StatusBanner[state="offline"] QLabel#StatusDot {
+    color: #D48080;
 }
 
 QPushButton[styleRole="MetricCard"] {

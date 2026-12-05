@@ -131,6 +131,7 @@ HomePage::HomePage(LogTableModel *log, QWidget *parent)
     connect(&Theme::instance(), &Theme::changed, this, &HomePage::updateIcons);
 
     updateIcons();
+    setConnectionState(ConnectionStatus::Checking);
     setMetrics(0, 0, 0, 0, 0, 0, 0);
 }
 
@@ -177,24 +178,43 @@ void HomePage::setMetrics(int products, int cells, int occupied, int newTasks,
     m_ui->fillCaption->setText(tr("Занято %1 из %2 единиц").arg(units).arg(capacity));
 }
 
+void HomePage::setServerAddress(const QString &address)
+{
+    m_serverAddress = address;
+    updateConnectionToolTip();
+}
+
+void HomePage::updateConnectionToolTip()
+{
+    const QString hint = m_ui->StatusBanner->accessibleDescription();
+    m_ui->StatusBanner->setToolTip(m_serverAddress.isEmpty() ? hint : hint + QLatin1Char('\n') + m_serverAddress);
+}
+
 void HomePage::setConnectionState(ConnectionStatus status)
 {
     const QString state = connectionStatusProperty(status);
-    m_ui->StatusDot->setProperty("state", state);
-    m_ui->StatusDot->style()->unpolish(m_ui->StatusDot);
-    m_ui->StatusDot->style()->polish(m_ui->StatusDot);
-    auto *banner = m_ui->StatusBanner;
-    banner->setProperty("state", state);
-    banner->style()->unpolish(banner);
-    banner->style()->polish(banner);
+    auto *badge = m_ui->StatusBanner;
+    if (badge->property("state").toString() == state)
+        return;
 
-    m_ui->StatusTitle->setText(connectionStatusText(status));
-    if (status == ConnectionStatus::Offline)
-        m_ui->StatusSubtitle->setText(tr("Проверьте адрес сервера в настройках. Связь проверяется автоматически."));
-    else if (status == ConnectionStatus::Online)
-        m_ui->StatusSubtitle->setText(tr("Для загрузки свежих данных нажмите «Обновить»"));
-    else
-        m_ui->StatusSubtitle->setText(tr("Ожидаем ответ сервера склада"));
+    const QString title = connectionStatusText(status);
+    m_ui->StatusTitle->setText(title);
+    badge->setAccessibleName(title);
+    QString hint;
+    switch (status) {
+    case ConnectionStatus::Checking: hint = tr("Ожидаем ответ сервера склада"); break;
+    case ConnectionStatus::Online: hint = tr("Для загрузки свежих данных нажмите «Обновить»"); break;
+    case ConnectionStatus::Offline: hint = tr("Проверьте адрес сервера в настройках. Связь проверяется автоматически."); break;
+    }
+    badge->setAccessibleDescription(hint);
+    updateConnectionToolTip();
+    badge->setProperty("state", state);
+    QWidget *const parts[] = {badge, m_ui->StatusDot, m_ui->StatusTitle};
+    for (auto *part : parts) {
+        part->style()->unpolish(part);
+        part->style()->polish(part);
+        part->update();
+    }
 }
 
 void HomePage::updateIcons()

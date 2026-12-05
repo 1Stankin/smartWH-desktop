@@ -48,7 +48,7 @@ void MainController::start()
 {
     m_serverGeneration = m_api->serverGeneration();
     m_api->startHealthMonitoring();
-    m_window->setServerAddress(m_config->baseUrl());
+    m_homePage->setServerAddress(m_config->baseUrl());
     m_window->showStatusMessage(tr("Подключение к %1").arg(m_config->baseUrl()), 4000);
     loadAll();
 }
@@ -79,10 +79,7 @@ void MainController::buildUi()
 
 void MainController::connectSignals()
 {
-    connect(m_api, &ApiClient::connectionStateChanged, this, [this](ConnectionStatus status) {
-        m_window->setConnectionState(status);
-        m_homePage->setConnectionState(status);
-    });
+    connect(m_api, &ApiClient::connectionStateChanged, m_homePage, &HomePage::setConnectionState);
     connect(m_window, &MainWindow::settingsRequested,
             this, &MainController::openSettings);
     connect(m_window, &MainWindow::globalSearchRequested, this, [this](const QString &query) {
@@ -354,7 +351,7 @@ void MainController::connectSignals()
         }
         m_lastError.clear();
         m_lastErrorAt = QDateTime();
-        m_window->setServerAddress(m_config->baseUrl());
+        m_homePage->setServerAddress(m_config->baseUrl());
         m_window->showStatusMessage(tr("Настройки сохранены, обновляю данные"), 4000);
         loadAll();
     });

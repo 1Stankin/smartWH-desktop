@@ -18,7 +18,6 @@
 #include <QVariantAnimation>
 #include <QStackedWidget>
 #include <QSignalBlocker>
-#include <QStyle>
 #include <QTimer>
 
 namespace {
@@ -38,8 +37,6 @@ MainWindow::MainWindow(QWidget *parent)
     ui.setupUi(this);
     m_navigation = ui.Navigation;
     m_stack = ui.Content;
-    m_connection = ui.ConnectionPill;
-    m_connectionText = ui.ConnectionText;
     m_search = ui.GlobalSearch;
     m_themeButton = ui.ThemeButton;
     m_settingsButton = ui.settingsButton;
@@ -234,28 +231,6 @@ void MainWindow::setCurrentPage(int index)
 {
     if (index >= 0 && index < m_stack->count())
         m_navigation->setCurrentRow(index);
-}
-
-void MainWindow::setServerAddress(const QString &address)
-{
-    m_connection->setToolTip(address);
-}
-
-void MainWindow::setConnectionState(ConnectionStatus status)
-{
-    const QString state = connectionStatusProperty(status);
-    if (m_connection->property("state").toString() == state)
-        return;
-
-    m_connectionText->setText(connectionStatusText(status));
-    m_connection->setProperty("state", state);
-    auto widgets = m_connection->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
-    widgets.prepend(m_connection);
-    for (QWidget *widget : widgets) {
-        widget->style()->unpolish(widget);
-        widget->style()->polish(widget);
-        widget->update();
-    }
 }
 
 void MainWindow::showStatusMessage(const QString &message, int timeout)

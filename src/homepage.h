@@ -47,6 +47,7 @@ public:
 
     void setMetrics(int products, int cells, int occupied, int newTasks, int operations,
                     int units, int capacity);
+    void setServerAddress(const QString &address);
     void setConnectionState(ConnectionStatus status);
 
 signals:
@@ -61,7 +62,9 @@ protected:
 
 private:
     void updateIcons();
+    void updateConnectionToolTip();
 
     std::unique_ptr<Ui::HomePage> m_ui;
     QPixmap m_tile;
+    QString m_serverAddress;
 };

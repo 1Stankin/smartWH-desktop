@@ -140,6 +140,7 @@ if(SMARTWH_BUILD_TESTS)
     add_test(NAME healthmonitor_test COMMAND healthmonitor_test)
     add_test(NAME operatorworkflowtest COMMAND operatorworkflowtest)
     add_test(NAME motion_high_dpi COMMAND operatorworkflowtest
+        connectionStatusLivesInHomeHeading
         sidebarAdaptsAndRemembersWidePreference
         sidebarReversesFromCurrentWidthAndFinishesWithReducedMotion
         slidingSidebarKeepsContentAndIconsAligned

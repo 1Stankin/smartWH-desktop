@@ -1,7 +1,5 @@
 #pragma once
 
-#include "connectionstatus.h"
-
 #include <QMainWindow>
 
 class QFrame;
@@ -25,8 +23,6 @@ public:
 
     void addPage(const QString &title, QWidget *page);
     void setCurrentPage(int index);
-    void setServerAddress(const QString &address);
-    void setConnectionState(ConnectionStatus status);
     void showStatusMessage(const QString &message, int timeout = 5000);
 
 signals:
@@ -55,8 +51,6 @@ private:
     QGraphicsOpacityEffect *m_statusOpacity = nullptr;
     QPropertyAnimation *m_statusFade = nullptr;
     int m_statusDuration = 0;
-    QFrame *m_connection = nullptr;
-    QLabel *m_connectionText = nullptr;
     QLineEdit *m_search = nullptr;
     QPushButton *m_themeButton = nullptr;
     QPushButton *m_settingsButton = nullptr;
