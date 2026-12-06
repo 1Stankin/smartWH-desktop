@@ -2,7 +2,7 @@
 
 Оператор создаёт задания на размещение, перемещение и отбор, а после подтверждения сверяет карту, остатки и журнал. Клиент написан на C++17 и Qt Widgets. Для работы требуется [сервер Smart Warehouse 1.0.0](https://github.com/1Stankin/smartWH-backend/releases/tag/v1.0.0).
 
-[Документация Smart Warehouse](https://1stankin.github.io/smartwh-site/ru/) · [Скачать выпуск 1.0.0](https://github.com/1Stankin/smartWH-desktop/releases/tag/v1.0.0) · [Что изменилось](docs/release-notes.md) · [Приложение Android](https://github.com/1Stankin/smartWH-android/releases/tag/v1.0.0) · [Руководство оператора](https://github.com/1Stankin/smartWH-docs/tree/main/docs/ru/operator) · [Демонстрация и презентация](https://github.com/1Stankin/smartWH-docs/releases/tag/v1.0.0)
+[Документация Smart Warehouse](https://1stankin.github.io/smartWH-docs/ru/) · [Скачать выпуск 1.0.0](https://github.com/1Stankin/smartWH-desktop/releases/tag/v1.0.0) · [Что изменилось](docs/release-notes.md) · [Приложение Android](https://github.com/1Stankin/smartWH-android/releases/tag/v1.0.0) · [Руководство оператора](https://github.com/1Stankin/smartWH-docs/tree/main/docs/ru/operator) · [Демонстрация и презентация](https://github.com/1Stankin/smartWH-docs/releases/tag/v1.0.0)
 
 ## Установка
 
