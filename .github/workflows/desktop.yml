@@ -25,7 +25,7 @@ jobs:
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
             version=${GITHUB_REF_NAME#v}
           else
-            version=0.1.0-dev.${GITHUB_RUN_NUMBER}
+            version=1.0.0-dev.${GITHUB_RUN_NUMBER}
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -81,7 +81,8 @@ jobs:
           flags=(--latest=false)
           if [[ "$VERSION" == *-beta.* ]]; then flags+=(--prerelease); else flags=(--latest); fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft "${flags[@]}" --title "Smart Warehouse Desktop $VERSION" --notes-file docs/release-notes.md
+            gh release create "$tag" --verify-tag --draft "${flags[@]}" --title "Smart Warehouse Desktop $VERSION" \
+              --notes "Клиент для оператора склада. Версия $VERSION поддерживает поиск товара на карте, сохранение выбранной позиции при отборе и перемещении, проверку актуальности заданий и учётные записи сотрудников. Для работы используйте [сервер Smart Warehouse](https://github.com/1Stankin/smartWH-backend/releases/latest). Для входа по сети нужен HTTPS. Для локального входа доступен HTTP на 127.0.0.1."
           fi
           # Never replace assets in an already published release.
           test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
