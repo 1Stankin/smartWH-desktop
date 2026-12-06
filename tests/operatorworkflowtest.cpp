@@ -1,3 +1,5 @@
+#include "jsoncodec.h"
+#include "accountdialog.h"
 #include "apiclient.h"
 #include "appconfig.h"
 #include "dialogs.h"
@@ -30,6 +32,9 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkReply>
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
@@ -39,6 +44,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTableView>
+#include <QTableWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -73,8 +79,26 @@ public:
                 socket->readAll();
                 const QUrl url = QUrl::fromEncoded(request.split(' ').value(1));
                 ++requests[url.path()];
+                lastHeaders[url.path()] = request.left(headerEnd).toLower();
+                if (useTags && request.toLower().contains("if-none-match:") &&
+                    (url.path() == "/state" || url.path() == "/tasks")) {
+                    socket->write("HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n");
+                    socket->disconnectFromHost();
+                    return;
+                }
                 if (url.path() == QStringLiteral("/health")) {
                     reply(socket, QJsonObject{{"ok", true}, {"service", "wms"}});
+                } else if (url.path() == QStringLiteral("/auth/login") && request.startsWith("POST ")) {
+                    loginBody = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
+                    reply(socket, QJsonObject{{"login", "tester"}, {"expires_at", QDateTime::currentDateTimeUtc().addSecs(3600).toString(Qt::ISODate)}, {"token", "test-session"}, {"name", "Анна"}, {"role", "employee"}});
+                } else if (url.path() == QStringLiteral("/employees/invitations")) {
+                    reply(socket, invitation, "201 Created");
+                } else if (url.path() == QStringLiteral("/employees")) {
+                    if (holdEmployees) {
+                        pendingEmployees = socket;
+                    } else {
+                        replyEmployees(socket);
+                    }
                 } else if (request.startsWith("POST /dataset/import ")) {
                     uploadedDataset = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
                     if (rejectImport) {
@@ -101,21 +125,34 @@ public:
                     }
                     replyState(socket);
                 } else if (url.path() == QStringLiteral("/products")) {
+                    if (rejectCatalog) {
+                        reply(socket, {}, "503 Service Unavailable");
+                        return;
+                    }
                     const int offset = QUrlQuery(url).queryItemValue(QStringLiteral("offset")).toInt();
                     offsets.append(offset);
                     QJsonArray rows;
                     for (int i = offset; i < qMin(productCount, offset + 500); ++i) {
                         rows.append(QJsonObject{{"sku", QStringLiteral("SKU-%1").arg(i)},
                                                 {"name", QStringLiteral("Товар %1").arg(i)},
+                                                {"source_name", QStringLiteral("Этикетка %1").arg(i)},
                                                 {"category", i == 500 ? "Редкая категория" : "Основная"},
                                                 {"unit", "шт."}, {"total", 99}});
                     }
-                    reply(socket, QJsonObject{{"count", productCount}, {"products", rows}});
+                    reply(socket, QJsonObject{{"reset_token", warehouseToken}, {"count", productCount}, {"products", rows}});
+                } else if (request.startsWith("POST /tasks ")) {
+                    socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/html\r\n\r\n<html>login</html>");
+                    socket->disconnectFromHost();
+                } else if (url.path() == QStringLiteral("/tasks/1/cancel")) {
+                    if (rejectStale)
+                        reply(socket, QJsonObject{{"code", "stale_task"}}, "409 Conflict");
+                    else
+                        reply(socket, QJsonObject{{"ok", true}});
                 } else if (url.path() == QStringLiteral("/tasks")) {
                     QJsonArray tasks;
                     if (taskVisible)
-                        tasks.append(QJsonObject{{"id", 1}, {"status", taskStatus}, {"sku", taskSku}, {"qty", 1}});
-                    reply(socket, QJsonObject{{"tasks", tasks}});
+                        tasks.append(QJsonObject{{"id", 1}, {"task_uid", taskUid}, {"status", taskStatus}, {"sku", taskSku}, {"qty", 1}});
+                    reply(socket, QJsonObject{{"reset_token", warehouseToken}, {"tasks", tasks}});
                 } else if (request.startsWith("DELETE /tasks/1 ")) {
                     taskVisible = false;
                     QJsonObject result{{"ok", true}, {"deleted", 1}, {"already", alreadyDeleted}};
@@ -124,7 +161,7 @@ public:
                     reply(socket, result);
                 } else if (url.path() == QStringLiteral("/tasks/1/confirm")) {
                     --quantity;
-                    reply(socket, QJsonObject{{"ok", true}, {"moved", 1}});
+                    reply(socket, QJsonObject{{"ok", true}, {"task", 1}, {"moved", 1}});
                 } else if (url.path() == QStringLiteral("/placement/suggest")) {
                     if (QUrlQuery(url).queryItemValue(QStringLiteral("qty")) == QStringLiteral("1")) {
                         pendingSuggestion = socket;
@@ -139,6 +176,7 @@ public:
     }
 
     QString url() const { return QStringLiteral("http://127.0.0.1:%1").arg(serverPort()); }
+    QJsonObject loginBody;
 
     void replyState(QTcpSocket *socket) const
     {
@@ -148,9 +186,12 @@ public:
     void replyState(QTcpSocket *socket, int stockQuantity) const
     {
         const QJsonObject stock{{"sku", "SKU-0"}, {"qty", stockQuantity}};
+        QJsonArray rows{stock};
+        if (secondQuantity > 0)
+            rows.append(QJsonObject{{"sku", "SKU-1"}, {"qty", secondQuantity}, {"barcode", "2000000000022"}});
         const QJsonObject cell{{"address", "A-1-1"}, {"zone", "A"}, {"row", 1}, {"col", 1},
-                               {"capacity", 50}, {"total", stockQuantity}, {"rows", QJsonArray{stock}}};
-        reply(socket, QJsonObject{{"cells", QJsonArray{cell}}});
+                               {"capacity", 50}, {"total", stockQuantity + secondQuantity}, {"rows", rows}};
+        reply(socket, QJsonObject{{"reset_token", warehouseToken}, {"cells", QJsonArray{cell}}});
     }
 
     void replySuggestion(QTcpSocket *socket, const QString &address) const
@@ -169,10 +210,24 @@ public:
 
     void completeExport() { reply(pendingExport, exportedDataset()); }
 
+    void replyEmployees(QTcpSocket *socket) const
+    {
+        const QJsonObject employee{{"name", "Анна Смирнова"}, {"login", "smirnova"}};
+        reply(socket, QJsonObject{{"employees", QJsonArray{employee}}});
+    }
+
+    QJsonObject invitation;
+    bool holdEmployees = false;
+    QPointer<QTcpSocket> pendingEmployees;
     QPointer<QTcpSocket> pendingExport;
     bool holdExport = false;
     bool rejectExport = false;
     bool rejectImport = false;
+    QHash<QString, QByteArray> lastHeaders;
+    bool useTags = false;
+    bool rejectCatalog = false;
+    bool rejectStale = false;
+    int secondQuantity = 0;
     bool holdState = false;
     int quantity = 7;
     int productCount = 1;
@@ -180,6 +235,8 @@ public:
     bool alreadyDeleted = false;
     QJsonObject uploadedDataset;
     QString taskStatus = QStringLiteral("new");
+    QString warehouseToken = QStringLiteral("demo");
+    QString taskUid = QString(32, QLatin1Char('a'));
     QString taskSku = QStringLiteral("OLD");
     QHash<QString, int> requests;
     QList<int> offsets;
@@ -187,10 +244,10 @@ public:
     QPointer<QTcpSocket> pendingSuggestion;
 
 private:
-    static void reply(QTcpSocket *socket, const QJsonObject &object, const QByteArray &status = "200 OK")
+    void reply(QTcpSocket *socket, const QJsonObject &object, const QByteArray &status = "200 OK") const
     {
         const QByteArray body = QJsonDocument(object).toJson(QJsonDocument::Compact);
-        socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nConnection: close\r\n"
+        socket->write("HTTP/1.1 " + status + (useTags ? "\r\nETag: W/\"test\"" : "") + "\r\nContent-Type: application/json\r\nConnection: close\r\n"
                       "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
         socket->disconnectFromHost();
     }
@@ -347,6 +404,174 @@ private slots:
         }
     }
 
+    void remoteHttpLoginBlocksCredentials()
+    {
+        WarehouseServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl("http://warehouse.invalid:8000");
+        ApiClient api(&config);
+        // Keep the remote URL in the client while routing the request to a local test server.
+        auto *network = api.findChild<QNetworkAccessManager *>();
+        QVERIFY(network);
+        network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", server.serverPort()));
+        AccountDialog dialog(&api);
+        dialog.show();
+        auto *login = dialog.findChild<QLineEdit *>("accountLogin");
+        auto *password = dialog.findChild<QLineEdit *>("accountPassword");
+        auto *submit = dialog.findChild<QPushButton *>("accountSubmit");
+        auto *warning = dialog.findChild<QLabel *>("httpWarning");
+        QVERIFY(login && password && submit && warning);
+        QVERIFY(!login->isEnabled() && !password->isEnabled() && !submit->isEnabled());
+        QVERIFY(warning->isVisible());
+        submit->click();
+        QCOMPARE(server.requests.value("/auth/login"), 0);
+        QVERIFY(!api.signedIn());
+    }
+
+    void localAndHttpsLoginDoNotWarn()
+    {
+        for (const auto *address : {"http://127.0.0.1:8000", "http://localhost", "http://[::1]",
+                                    "https://warehouse.invalid"}) {
+            AppConfig config;
+            config.setBaseUrl(address);
+            ApiClient api(&config);
+            AccountDialog dialog(&api);
+            dialog.show();
+            auto *warning = dialog.findChild<QLabel *>("httpWarning");
+            auto *submit = dialog.findChild<QPushButton *>("accountSubmit");
+            QVERIFY(warning && !warning->isVisible());
+            QVERIFY(submit && submit->isEnabled());
+        }
+    }
+
+    void employeesDirectoryDropsLateRepliesAfterLogout()
+    {
+        WarehouseServer server;
+        server.holdEmployees = true;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        auto *api = controller.findChild<ApiClient *>();
+        auto *navigation = window.findChild<QPushButton *>("employeesButton");
+        auto *table = window.findChild<QTableWidget *>("EmployeesTable");
+        auto *issue = window.findChild<QPushButton *>("addEmployeeButton");
+        QVERIFY(api && navigation && table && issue);
+        window.show();
+        navigation->click();
+        QVERIFY(!issue->isVisible());
+        QCOMPARE(server.requests.value("/employees"), 0);
+
+        const QJsonObject session{{"login", "tester"}, {"expires_at", QDateTime::currentDateTimeUtc().addSecs(3600).toString(Qt::ISODate)}, {"token", "admin-session"}, {"name", "Администратор"}, {"role", "admin"}};
+        QVERIFY(api->setSession(session));
+        QTRY_VERIFY(server.pendingEmployees);
+        QNetworkReply *directoryRequest = nullptr;
+        for (auto *reply : api->findChildren<QNetworkReply *>()) {
+            if (reply->url().path() == QStringLiteral("/employees"))
+                directoryRequest = reply;
+        }
+        QVERIFY(directoryRequest);
+        QSignalSpy finished(directoryRequest, &QNetworkReply::finished);
+        api->clearSession();
+        if (server.pendingEmployees)
+            server.replyEmployees(server.pendingEmployees);
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(!issue->isVisible());
+        QCOMPARE(table->rowCount(), 0);
+
+        server.holdEmployees = false;
+        QVERIFY(api->setSession(session));
+        QTRY_COMPARE(table->rowCount(), 1);
+        QVERIFY(table->item(0, 1));
+        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("smirnova"));
+        api->clearSession();
+        QCOMPARE(table->rowCount(), 0);
+        QVERIFY(!issue->isVisible());
+    }
+
+    void invitationQrAndManualFallback()
+    {
+        WarehouseServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        auto *api = controller.findChild<ApiClient *>();
+        auto *employees = window.findChild<QPushButton *>("employeesButton");
+        auto *issue = window.findChild<QPushButton *>("addEmployeeButton");
+        auto *qr = window.findChild<QLabel *>("invitationQr");
+        auto *manual = window.findChild<QLabel *>("invitationCode");
+        auto *copy = window.findChild<QPushButton *>("copyCodeButton");
+        QVERIFY(api && employees && issue && qr && manual && copy);
+        const QJsonObject admin{{"login", "tester"}, {"expires_at", QDateTime::currentDateTimeUtc().addSecs(3600).toString(Qt::ISODate)}, {"token", "test-token"}, {"name", "Администратор"}, {"role", "admin"}};
+        QVERIFY(api->setSession(admin));
+        window.show();
+        employees->click();
+
+        // A 296 x 296 PNG for the test invitation smartwh:invite:v1:ABCD12345678.
+        const QString png = QStringLiteral(
+            "iVBORw0KGgoAAAANSUhEUgAAASgAAAEoAQAAAADDfFG0AAABSklEQVR42u2ay27AIAwEV/3/f6aq8GMh0ObYqkMu"
+            "yPJpZK8XKxpvjsgiiyyyfmeW5olAhDz6oTfnP2Sp0WqSm7CWKLx2Xl8XRXXNqywKrxuvEayCGLx+qq9QMXi90S8F"
+            "qOxI9OvCK67bx3y88Gp3sbZhHXjt/ZhjsaprODN47f1YxMqo9qCE196PYVKT1ghg1Zfw2nhJy4Cc5Lol4fXwX0Pu"
+            "75U9Sj/e9D7rLNWrKw5eB17mutK09tMbXrv/Srs6ylLgv77xE9mSVVWqALxOfsJGYqqXVO9veD31q01qSH0OTng9"
+            "9csMvW8ohH7d/UQ/gbRsLOB120/IvKtqaMLrtv8qfe/9PX713I+1uk9nn7aC+jq/H7WYel/qwOvGS7aIXiw/vM71"
+            "5YxkDyN4HfXLl1/yvwrgdZyPcvPlO3x4Hf0Xf96QRRZZfyjrE0m0v3PU8vvJAAAAAElFTkSuQmCC");
+        server.invitation = {{"code", "ABCD12345678"}, {"qr_png_base64", png},
+            {"expires_at", QDateTime::currentDateTimeUtc().addSecs(3600).toString(Qt::ISODate)}};
+        issue->click();
+        QTRY_VERIFY(qr->isVisible());
+        QCOMPARE(manual->text(), QStringLiteral("ABCD 1234 5678"));
+        const QImage rendered = qr->grab().toImage();
+        auto &theme = Theme::instance();
+        const auto initialMode = theme.mode();
+        theme.toggle();
+        QCOMPARE(qr->grab().toImage(), rendered);
+        theme.setMode(initialMode);
+        const QImage original = QImage::fromData(QByteArray::fromBase64(png.toLatin1()), "png");
+        QCOMPARE(original.size(), QSize(296, 296));
+        const int pitch = rendered.width() / 37;
+        const int offset = (rendered.width() - 37 * pitch) / 2;
+        QCOMPARE(rendered.pixelColor(0, 0), QColor(Qt::white));
+        for (int row = 0; row < 37; ++row) {
+            for (int column = 0; column < 37; ++column) {
+                const QColor expected = original.pixelColor(column * 8, row * 8);
+                const QPoint topLeft(offset + column * pitch, offset + row * pitch);
+                QCOMPARE(rendered.pixelColor(topLeft), expected);
+                QCOMPARE(rendered.pixelColor(topLeft + QPoint(pitch - 1, pitch - 1)), expected);
+            }
+        }
+
+        for (const QString &unavailable : {QString(), QStringLiteral("broken!"), QString(70 * 1024, 'A')}) {
+            if (unavailable.isEmpty())
+                server.invitation.remove("qr_png_base64");
+            else
+                server.invitation["qr_png_base64"] = unavailable;
+            issue->click();
+            QVERIFY(!qr->isVisible());
+            QTRY_VERIFY(manual->isVisible());
+            QCOMPARE(manual->text(), QStringLiteral("ABCD 1234 5678"));
+            QVERIFY(!qr->isVisible());
+            QVERIFY(copy->isVisible());
+        }
+
+        server.invitation["qr_png_base64"] = png;
+        issue->click();
+        QTRY_VERIFY(qr->isVisible());
+        api->clearSession();
+        QVERIFY(!qr->isVisible());
+        QVERIFY(!manual->isVisible());
+
+        QVERIFY(api->setSession(admin));
+        server.invitation["expires_at"] = QDateTime::currentDateTimeUtc().addSecs(3).toString(Qt::ISODateWithMs);
+        issue->click();
+        QTRY_VERIFY(qr->isVisible());
+        QTRY_VERIFY(!qr->isVisible());
+        QVERIFY(!manual->isVisible());
+    }
+
     void homeJournalShowsAllLoadedEntries()
     {
         AppConfig config;
@@ -375,13 +600,16 @@ private slots:
         QVERIFY(!home->isHidden());
         QVERIFY(empty->isHidden());
         QCOMPARE(home->model()->rowCount(), 12);
-        QCOMPARE(home->model()->columnCount(), 6);
+        QCOMPARE(home->model()->columnCount(), 7);
         for (int row = 0; row < entries.size(); ++row) {
-            for (int column = 0; column < 6; ++column) {
+            for (int column = 0; column < home->model()->columnCount(); ++column) {
                 QCOMPARE(home->model()->index(row, column).data(),
                          journal->model()->index(row, column).data());
             }
         }
+        entries.last().employeeName = QStringLiteral("Анна");
+        source->setEntries(entries);
+        QCOMPARE(journal->model()->index(0, 6).data().toString(), QStringLiteral("Анна"));
         home->sortByColumn(5, Qt::AscendingOrder);
         QCOMPARE(home->model()->index(0, 5).data().toInt(), 1);
         QCOMPARE(journal->model()->index(0, 5).data().toInt(), 12);
@@ -473,11 +701,15 @@ private slots:
         const QRect overview = labelInk();
         QVERIFY(!overview.isEmpty());
         const QPoint anchor = overview.center();
-        QWheelEvent wheel(anchor, widget.mapToGlobal(anchor), {}, QPoint(0, 480),
-                          Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(&widget, &wheel);
+        const auto scroll = [&](int delta) {
+            QWheelEvent wheel(anchor, widget.mapToGlobal(anchor), {}, QPoint(0, delta),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&widget, &wheel);
+            QVERIFY(wheel.isAccepted());
+        };
+        scroll(480);
         QVERIFY(labelInk().height() >= overview.height() * 2);
-        widget.resetView();
+        scroll(-480);
         QCOMPARE(labelInk(), overview);
     }
 
@@ -659,21 +891,51 @@ private slots:
         settings.remove(key);
         Theme::instance().setReducedMotion(true);
         MainWindow window;
+        window.addPage(QStringLiteral("Главная"), new QWidget);
+        auto *employeesPage = new QWidget;
+        window.addEmployeesPage(employeesPage);
         window.resize(1280, 700);
         window.show();
         auto *bar = window.findChild<QFrame *>("Sidebar");
         auto *toggle = window.findChild<QPushButton *>("SidebarToggle");
         QVERIFY(bar && toggle);
+        auto *employees = bar->findChild<QPushButton *>("employeesButton");
+        auto *settingsButton = bar->findChild<QPushButton *>("settingsButton");
+        auto *navigation = window.findChild<QListWidget *>("Navigation");
+        QVERIFY(employees && settingsButton && navigation);
+        QCOMPARE(bar->layout()->indexOf(employees), bar->layout()->indexOf(settingsButton) + 1);
+        QCOMPARE(employees->text(), QStringLiteral("Сотрудники"));
+        QVERIFY(!employees->icon().isNull());
+        employees->click();
+        QVERIFY(employeesPage->isVisible());
+        QVERIFY(employees->isChecked());
+        QCOMPARE(navigation->currentRow(), -1);
+        QVERIFY(navigation->selectedItems().isEmpty());
+        employees->click();
+        QVERIFY(employees->isChecked());
+        navigation->setCurrentRow(0);
+        QVERIFY(!employeesPage->isVisible());
+        QVERIFY(!employees->isChecked());
         QCOMPARE(bar->width(), 244);
 
         window.resize(1119, 700);
         QCOMPARE(bar->width(), 72);
         QVERIFY(toggle->isHidden() && toggle->shortcut().isEmpty());
+        QVERIFY(employees->text().isEmpty());
+        QCOMPARE(employees->accessibleName(), QStringLiteral("Сотрудники"));
+        QCOMPARE(employees->toolTip(), employees->accessibleName());
+        employees->click();
+        QVERIFY(employeesPage->isVisible());
+        QVERIFY(employees->isChecked());
         QVERIFY(!settings.contains(key));
         window.resize(1159, 700);
         QCOMPARE(bar->width(), 72);
         window.resize(1160, 700);
         QCOMPARE(bar->width(), 244);
+        QCOMPARE(employees->text(), QStringLiteral("Сотрудники"));
+        window.setCurrentPage(0);
+        QCOMPARE(navigation->currentRow(), 0);
+        QVERIFY(!employees->isChecked());
         QVERIFY(toggle->isVisible());
         QCOMPARE(toggle->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_B));
         window.resize(1120, 700);
@@ -1475,7 +1737,221 @@ private slots:
             QCOMPARE(server.requests.value(path), initialRequests.value(path));
     }
 
-    void refreshIsOnDemandAndUpdatesAfterConfirmation()
+    void refreshesExternalStockAndFindsLabelNameOnMap()
+    {
+        WarehouseServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+
+        auto *products = window.findChild<QTableView *>("ProductsTable");
+        QTRY_VERIFY(products->model()->rowCount() > 0);
+        auto *catalogSearch = window.findChild<QLineEdit *>("ProductSearch");
+        catalogSearch->setText(QStringLiteral("Этикетка 0"));
+        QTRY_COMPARE(products->model()->rowCount(), 1);
+        QCOMPARE(products->model()->index(0, 1).data().toString(), QStringLiteral("Товар 0"));
+
+        window.setCurrentPage(2);
+        auto *search = window.findChild<QLineEdit *>("addressSearch");
+        auto *locations = window.findChild<QComboBox *>("productLocations");
+        auto *label = window.findChild<QLabel *>("CellCode");
+        search->setText(QStringLiteral("этикетка 0"));
+        QTest::keyClick(search, Qt::Key_Return);
+        QTRY_COMPARE(label->text(), QStringLiteral("A-1-1"));
+        QVERIFY(locations->currentText().contains(QStringLiteral("Товар 0")));
+        const auto initial = server.requests;
+        server.quantity = 3;
+        QTRY_COMPARE_WITH_TIMEOUT(window.findChild<QLabel *>("totalValue")->text(), QStringLiteral("3"), 6500);
+        QCOMPARE(label->text(), QStringLiteral("A-1-1"));
+        QCOMPARE(locations->currentData().toString(), label->text());
+        QCOMPARE(search->text(), QStringLiteral("этикетка 0"));
+        QVERIFY(locations->currentText().contains("3"));
+        for (const auto &path : {"/products", "/tasks", "/log"})
+            QCOMPARE(server.requests.value(path), initial.value(path));
+    }
+
+    void mixedCellKeepsChosenSkuAndFreshTotals()
+    {
+        WarehouseServer server;
+        server.productCount = 2;
+        server.secondQuantity = 2;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+        window.setCurrentPage(2);
+        auto *map = window.findChild<MapPage *>();
+        auto *search = map->findChild<QLineEdit *>("addressSearch");
+        auto *locations = map->findChild<QComboBox *>("productLocations");
+        auto *pick = map->findChild<QPushButton *>("pickButton");
+        auto *move = map->findChild<QPushButton *>("moveButton");
+        auto *refresh = window.findChild<QPushButton *>("refreshPageButton");
+        auto *products = controller.findChild<ProductTableModel *>();
+        QTRY_COMPARE(products->rowCount(), 2);
+        QTRY_COMPARE(products->productAt(1).total, 2);
+        search->setText("A-1-1");
+        QTest::keyClick(search, Qt::Key_Return);
+        QVERIFY(!pick->isEnabled() && !move->isEnabled());
+        for (const QString &query : QStringList{"SKU-1", "2000000000022", "Товар 1", "Этикетка 1"}) {
+            search->setText(query);
+            QTest::keyClick(search, Qt::Key_Return);
+            QCOMPARE(map->selectedSku(), QStringLiteral("SKU-1"));
+            QVERIFY(locations->currentText().contains("SKU-1"));
+        }
+        search->setText("SKU-");
+        QTest::keyClick(search, Qt::Key_Return);
+        QCOMPARE(locations->count(), 2);
+        locations->setCurrentIndex(1);
+        emit locations->activated(1);
+        server.secondQuantity = 3;
+        refresh->click();
+        QTRY_COMPARE(products->productAt(1).total, 3);
+        QCOMPARE(locations->currentIndex(), 1);
+        for (auto *button : {pick, move}) {
+            QString sku, text;
+            QTimer::singleShot(0, &window, [&] {
+                auto *dialog = qobject_cast<TaskDialog *>(QApplication::activeModalWidget());
+                if (!dialog)
+                    return;
+                auto *combo = dialog->findChild<QComboBox *>("product");
+                sku = combo->currentData().toString();
+                text = combo->currentText();
+                dialog->reject();
+            });
+            QVERIFY(button->isEnabled());
+            button->click();
+            QCOMPARE(sku, QStringLiteral("SKU-1"));
+            QVERIFY(text.contains("всего 3"));
+        }
+        server.secondQuantity = 0;
+        refresh->click();
+        QTRY_COMPARE(locations->count(), 1);
+        QCOMPARE(locations->currentIndex(), -1);
+        QVERIFY(!pick->isEnabled() && !move->isEnabled());
+    }
+
+    void retriesMissingCatalogAndReplacesExternalDataset()
+    {
+        WarehouseServer server;
+        server.rejectCatalog = true;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        MainWindow window;
+        MainController controller(&config, &window);
+        window.show();
+        controller.start();
+        window.setCurrentPage(2);
+        auto *products = controller.findChild<ProductTableModel *>();
+        auto *api = controller.findChild<ApiClient *>();
+        QTRY_COMPARE(server.requests.value("/products"), 1);
+        QTRY_COMPARE(api->warehouseToken(), QStringLiteral("demo"));
+        server.rejectCatalog = false;
+        QTRY_COMPARE_WITH_TIMEOUT(products->rowCount(), 1, 7000);
+        server.warehouseToken = "new";
+        server.productCount = 2;
+        server.taskUid = QString(32, 'b');
+        window.findChild<QPushButton *>("refreshPageButton")->click();
+        QTRY_COMPARE(products->rowCount(), 2);
+        QCOMPARE(api->warehouseToken(), QStringLiteral("new"));
+        QTRY_COMPARE(controller.findChild<TaskTableModel *>()->taskAt(0).uid, server.taskUid);
+    }
+
+    void snapshotTagsAndTaskIdentity()
+    {
+        WarehouseServer server;
+        server.useTags = true;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        ApiClient api(&config);
+        WarehouseService warehouse(&api);
+        TaskService tasks(&api);
+        QSignalSpy checked(&warehouse, &WarehouseService::stateChecked);
+        QSignalSpy failed(&tasks, &TaskService::operationFailed);
+        QSignalSpy taskErrors(&tasks, &TaskService::requestFailed);
+        QSignalSpy stateErrors(&warehouse, &WarehouseService::requestFailed);
+        int loaded = 0;
+        Task original;
+        connect(&tasks, &TaskService::tasksLoaded, this, [&](const QList<Task> &items) {
+            ++loaded;
+            original = items.value(0);
+        });
+        warehouse.loadState();
+        tasks.loadTasks();
+        QTRY_COMPARE(checked.count(), 1);
+        QTRY_COMPARE(loaded, 1);
+        warehouse.loadState();
+        tasks.loadTasks();
+        QTRY_COMPARE(checked.count(), 2);
+        QTRY_COMPARE(server.requests.value("/tasks"), 2);
+        QVERIFY(server.lastHeaders["/state"].contains("if-none-match: w/\"test\""));
+        QVERIFY(server.lastHeaders["/tasks"].contains("if-none-match: w/\"test\""));
+        QCOMPARE(loaded, 1);
+        QCOMPARE(stateErrors.count() + taskErrors.count(), 0);
+        tasks.createTask({TaskType::Place, "SKU-0", {}, {}, "A-1-1", 1});
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(server.lastHeaders["/tasks"].contains("x-warehouse-token: demo"));
+        server.taskUid = QString(32, 'b');
+        tasks.cancelTask(original);
+        QTRY_COMPARE(failed.count(), 2);
+        tasks.confirmTask(original, {}, 1);
+        tasks.deleteTask(original);
+        for (const auto *path : {"/tasks/1/cancel", "/tasks/1/confirm", "/tasks/1"}) {
+            QTRY_VERIFY(server.lastHeaders.value(path).contains("x-task-uid: " + original.uid.toLatin1()));
+        }
+    }
+
+    void staleTaskInvalidatesWarehouseAndDiscardsOldSelection()
+    {
+        WarehouseServer server;
+        server.rejectStale = true;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(server.url());
+        ApiClient api(&config);
+        TaskService tasks(&api);
+        QVERIFY(api.acceptWarehouse(server.warehouseToken));
+        QSignalSpy changed(&api, &ApiClient::warehouseChanged);
+        QSignalSpy cancelled(&tasks, &TaskService::taskCancelled);
+        Task original;
+        original.id = "1";
+        original.uid = server.taskUid;
+        tasks.cancelTask(original);
+        QTRY_COMPARE(changed.count(), 1);
+        QVERIFY(api.warehouseToken().isEmpty());
+        QCOMPARE(cancelled.count(), 0);
+    }
+
+    void showsPlanAndActualAndRejectsOverflow()
+    {
+        const Task done = JsonCodec::taskFromJson({{"id", 1}, {"status", "done"},
+            {"planned_qty", 8}, {"actual_qty", 5}, {"qty", 5}});
+        TaskTableModel model;
+        model.setTasks({done});
+        QCOMPARE(model.index(0, 5).data().toString().trimmed(), QStringLiteral("План 8 · факт 5"));
+        bool ok = true;
+        QString error;
+        JsonCodec::stateFromPayload(R"({"cells":[{"address":"A-1-1","total":2147483648}]})", &ok, &error);
+        QVERIFY(!ok && !error.isEmpty());
+    }
+
+    void availableCapacityIncludesPendingReservations()
+    {
+        QJsonObject cell{{"capacity", 50}, {"total", 7}, {"reserved", 40}};
+        QCOMPARE(JsonCodec::cellFromJson(cell).freeCapacity(), 3);
+        cell.remove("reserved");
+        QCOMPARE(JsonCodec::cellFromJson(cell).freeCapacity(), 43);
+    }
+
+    void manualRefreshUpdatesAfterConfirmation()
     {
         WarehouseServer server;
         QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
@@ -1495,14 +1971,6 @@ private slots:
         QVERIFY(tasks);
         QTRY_COMPARE(products->model()->index(0, 3).data().toString(), QStringLiteral("7 шт."));
         QTRY_COMPARE(server.requests.size(), 5);
-        const auto initialRequests = server.requests;
-
-        for (int page : {1, 2, 3, 4, 0})
-            window.setCurrentPage(page);
-        QTest::qWait(11000);
-        for (const auto &path : {"/state", "/products", "/tasks", "/log"})
-            QCOMPARE(server.requests.value(path), initialRequests.value(path));
-
         server.holdState = true;
         refresh->click();
         QTRY_VERIFY(server.pendingState);
@@ -1511,7 +1979,10 @@ private slots:
         QTRY_COMPARE(server.requests.value(QStringLiteral("/tasks")), 2);
         QCOMPARE(server.requests.value(QStringLiteral("/state")), 2);
 
-        tasks->confirmTask(QStringLiteral("1"), {}, 1);
+        Task original;
+        original.id = "1";
+        original.uid = server.taskUid;
+        tasks->confirmTask(original, {}, 1);
         QTRY_COMPARE(server.requests.value(QStringLiteral("/tasks/1/confirm")), 1);
         QTRY_COMPARE(server.requests.value(QStringLiteral("/tasks")), 3);
         QTRY_COMPARE(server.requests.value(QStringLiteral("/log")), 3);

@@ -93,6 +93,73 @@ private slots:
         QCOMPARE(states.size(), 4);
     }
 
+    void accountSessionIsBoundToOneServer()
+    {
+        HealthServer first;
+        HealthServer second;
+        QVERIFY(first.listen(QHostAddress::LocalHost));
+        QVERIFY(second.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl(first.url());
+        ApiClient api(&config);
+        const QJsonObject session{{"login", "tester"}, {"expires_at", QDateTime::currentDateTimeUtc().addSecs(3600).toString(Qt::ISODate)}, {"token", "session-test"}, {"name", "Анна"}, {"role", "employee"}};
+        QVERIFY(api.setSession(session));
+
+        auto *signedRequest = api.get("log");
+        QCOMPARE(signedRequest->request().rawHeader("Authorization"), QByteArray("Bearer session-test"));
+        QTRY_VERIFY(signedRequest->isFinished());
+        signedRequest->deleteLater();
+
+        config.setBaseUrl(second.url());
+        config.save();
+        QVERIFY(!api.signedIn());
+        auto *anonymous = api.get("log");
+        QVERIFY(!anonymous->request().hasRawHeader("Authorization"));
+        QTRY_VERIFY(anonymous->isFinished());
+        anonymous->deleteLater();
+
+        second.status = "401 Unauthorized";
+        QVERIFY(api.setSession(session));
+        auto *expired = api.get("log");
+        QTRY_VERIFY(expired->isFinished() && !api.signedIn());
+        expired->deleteLater();
+
+        config.setBaseUrl("http://warehouse.example");
+        config.save();
+        QVERIFY(!api.canSendCredentials());
+        QVERIFY(!api.setSession(session));
+        config.setBaseUrl("https://warehouse.example");
+        config.save();
+        QVERIFY(!api.signedIn());
+        QVERIFY(api.canSendCredentials());
+
+        for (const auto *address : {"ftp://warehouse.example", "http://user@warehouse.example",
+                                    "http://warehouse.example?query", "https://warehouse.example#fragment",
+                                    "http:///missing-host"}) {
+            config.setBaseUrl(address);
+            config.save();
+            QVERIFY(!api.canSendCredentials());
+            QVERIFY(!api.setSession(session));
+        }
+    }
+
+    void sessionExpiresWithoutAnotherApiCall()
+    {
+        AppConfig config;
+        config.setBaseUrl("https://warehouse.example");
+        ApiClient api(&config);
+        QSignalSpy expired(&api, &ApiClient::sessionExpired);
+        QJsonObject session{{"token", "test"}, {"login", "employee"}, {"name", "Сотрудник"},
+                            {"role", "employee"}, {"expires_at", "2020-01-01T00:00:00Z"}};
+        QVERIFY(!api.setSession(session));
+        session["expires_at"] = QDateTime::currentDateTimeUtc().addMSecs(800).toString(Qt::ISODateWithMs);
+        QVERIFY(api.setSession(session));
+        QCOMPARE(api.accountLogin(), QStringLiteral("employee"));
+        QTRY_COMPARE(expired.count(), 1);
+        QVERIFY(!api.signedIn());
+        QVERIFY(api.accountLogin().isEmpty());
+    }
+
     void deadlineAndAddressChange()
     {
         HealthServer first;
