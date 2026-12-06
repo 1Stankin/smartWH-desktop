@@ -1,4 +1,5 @@
 #include "mappage.h"
+#include <QSignalBlocker>
 #include "domain.h"
 #include "models.h"
 #include "theme.h"
@@ -403,7 +404,7 @@ void WarehouseMapWidget::mouseMoveEvent(QMouseEvent *event)
 void WarehouseMapWidget::wheelEvent(QWheelEvent *event)
 {
     const int delta = event->angleDelta().y();
-    if (!(event->modifiers() & Qt::ControlModifier) || delta == 0 || !m_layout.isValid()) {
+    if (delta == 0 || !m_layout.isValid()) {
         QWidget::wheelEvent(event);
         return;
     }
@@ -448,7 +449,18 @@ MapPage::MapPage(QWidget *parent)
     connect(m_ui->pickButton, &QPushButton::clicked, this, &MapPage::pickRequested);
     connect(m_ui->addressSearch, &QLineEdit::returnPressed, this, &MapPage::findAddress);
     connect(m_ui->findAddressButton, &QPushButton::clicked, this, &MapPage::findAddress);
-    connect(m_ui->addressSearch, &QLineEdit::textChanged, m_ui->addressResult, &QLabel::hide);
+    m_ui->productLocations->hide();
+    connect(m_ui->addressSearch, &QLineEdit::textChanged, this, [this] {
+        m_productQuery.clear();
+        m_ui->productLocations->clear();
+        m_ui->productLocations->hide();
+        m_ui->addressResult->hide();
+    });
+    connect(m_ui->productLocations, qOverload<int>(&QComboBox::activated), this, &MapPage::selectLocation);
+    connect(m_ui->CellProducts, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item) {
+        m_selectedSku = item ? item->data(Qt::UserRole).toString() : QString();
+        updateActions();
+    });
     connect(m_ui->zoomInButton, &QPushButton::clicked,
             m_ui->warehouseMap, &WarehouseMapWidget::zoomIn);
     connect(m_ui->zoomOutButton, &QPushButton::clicked,
@@ -458,7 +470,12 @@ MapPage::MapPage(QWidget *parent)
     connect(m_ui->warehouseMap, &WarehouseMapWidget::cellClicked, this,
             [this](const QString &address) {
                 m_ui->addressResult->hide();
+                m_selectedSku.clear();
                 emit cellSelected(address);
+                if (m_cell.rows.size() == 1) {
+                    m_selectedSku = m_cell.rows.first().sku;
+                    updateDetails();
+                }
             });
     connect(&Theme::instance(), &Theme::changed, this, &MapPage::updateLegendStyles);
 
@@ -489,7 +506,20 @@ void MapPage::resizeEvent(QResizeEvent *event)
 
 void MapPage::setMapModel(WarehouseMapModel *model)
 {
+    if (m_model)
+        disconnect(m_model, nullptr, this, nullptr);
+    m_model = model;
     m_ui->warehouseMap->setModel(model);
+    if (model)
+        connect(model, &WarehouseMapModel::mapChanged, this, &MapPage::updateProductLocations);
+}
+
+void MapPage::setCatalog(const QList<Product> &products)
+{
+    m_catalog.clear();
+    for (const Product &product : products)
+        m_catalog.insert(product.sku, product);
+    updateProductLocations();
 }
 
 void MapPage::setSelectedCell(const WarehouseCell &cell)
@@ -502,6 +532,8 @@ void MapPage::setSelectedCell(const WarehouseCell &cell)
 void MapPage::clearSelection()
 {
     m_cell = {};
+    m_ui->addressSearch->clear();
+    m_selectedSku.clear();
     m_ui->warehouseMap->clearSelection();
     m_ui->CellCode->setText(tr("—"));
     m_ui->cellMetadata->setText(tr("Выберите ячейку на карте или найдите её по адресу"));
@@ -539,10 +571,78 @@ void MapPage::findAddress()
         return;
     }
 
-    m_ui->addressResult->setText(address.isEmpty() ? tr("Введите адрес ячейки.")
-                                                  : tr("Ячейка с таким адресом не найдена."));
-    m_ui->addressResult->show();
-    m_ui->addressSearch->setFocus();
+    if (address.isEmpty()) {
+        m_ui->addressResult->setText(tr("Введите адрес ячейки или название товара."));
+        m_ui->addressResult->show();
+        return;
+    }
+    m_productQuery = address;
+    updateProductLocations();
+    if (m_ui->productLocations->count())
+        selectLocation(qMax(0, m_ui->productLocations->currentIndex()));
+    else if (m_cell.isValid()) {
+        m_selectedSku.clear();
+        updateDetails();
+    }
+}
+
+void MapPage::selectLocation(int index)
+{
+    auto *locations = m_ui->productLocations;
+    if (!m_ui->warehouseMap->focusAddress(locations->itemData(index).toString()))
+        return;
+    locations->setCurrentIndex(index);
+    m_selectedSku = locations->itemData(index, Qt::UserRole + 1).toString();
+    updateDetails();
+}
+
+void MapPage::updateProductLocations()
+{
+    if (!m_model || m_productQuery.isEmpty())
+        return;
+
+    auto *locations = m_ui->productLocations;
+    const auto map = m_model->map();
+    QStringList labels, addresses, skus;
+    for (const WarehouseZone &zone : map.zones) {
+        for (const WarehouseCell &cell : zone.cells) {
+            for (const CellStock &stock : cell.rows) {
+                const Product product = m_catalog.value(stock.sku);
+                const QString name = stock.name.isEmpty() ? product.name : stock.name;
+                if (stock.quantity <= 0 || !(name.contains(m_productQuery, Qt::CaseInsensitive)
+                    || product.sourceName.contains(m_productQuery, Qt::CaseInsensitive)
+                    || stock.sku.contains(m_productQuery, Qt::CaseInsensitive)
+                    || stock.barcode.contains(m_productQuery, Qt::CaseInsensitive)
+                    || product.barcode.contains(m_productQuery, Qt::CaseInsensitive)))
+                    continue;
+                labels.append(tr("%1 · %2 · %3 · %4 %5").arg(cell.address, stock.sku, name)
+                              .arg(stock.quantity).arg(stock.unit));
+                addresses.append(cell.address);
+                skus.append(stock.sku);
+            }
+        }
+    }
+
+    bool changed = labels.size() != locations->count();
+    for (int i = 0; !changed && i < labels.size(); ++i)
+        changed = locations->itemText(i) != labels.at(i);
+    if (changed) {
+        const QString selected = locations->currentData().toString();
+        const QString sku = locations->currentData(Qt::UserRole + 1).toString();
+        locations->clear();
+        int restored = -1;
+        for (int i = 0; i < labels.size(); ++i) {
+            locations->addItem(labels.at(i), addresses.at(i));
+            locations->setItemData(i, skus.at(i), Qt::UserRole + 1);
+            if (addresses.at(i) == selected && skus.at(i) == sku)
+                restored = i;
+        }
+        locations->setCurrentIndex(restored);
+    }
+    locations->setVisible(!labels.isEmpty());
+    m_ui->addressResult->setVisible(labels.isEmpty());
+    if (labels.isEmpty())
+        m_ui->addressResult->setText(tr("Адрес или товар с остатком не найден."));
 }
 
 void MapPage::updateDetails()
@@ -564,6 +664,7 @@ void MapPage::updateDetails()
     m_ui->capacityValue->setText(QString::number(m_cell.capacity));
     m_ui->fillValue->setText(QStringLiteral("%1%").arg(m_cell.fillPercent));
 
+    const QSignalBlocker blocker(m_ui->CellProducts);
     m_ui->CellProducts->clear();
     if (m_cell.rows.isEmpty()) {
         m_ui->cellHint->setText(tr("Ячейка пуста — можно разместить товар."));
@@ -573,19 +674,30 @@ void MapPage::updateDetails()
                 ? QString::number(row.quantity)
                 : QStringLiteral("%1 %2").arg(row.quantity).arg(row.unit);
             auto *item = new QListWidgetItem(
-                tr("%1 — %2").arg(row.name, amount), m_ui->CellProducts);
+                tr("%1 · %2 — %3").arg(row.sku, row.name, amount), m_ui->CellProducts);
+            item->setData(Qt::UserRole, row.sku);
+            if (m_selectedSku == row.sku)
+                m_ui->CellProducts->setCurrentItem(item);
             QString tooltip = QStringLiteral("%1 · %2").arg(row.sku, row.barcode);
             if (!row.lot.isEmpty())
                 tooltip += QStringLiteral("\nПартия: %1").arg(row.lot);
             item->setToolTip(tooltip);
         }
-        m_ui->cellHint->setText(tr("Заполнено %1% от ёмкости. Можно отобрать позицию.")
-                            .arg(m_cell.fillPercent));
     }
-
+    if (!m_ui->CellProducts->currentItem())
+        m_selectedSku.clear();
     m_ui->placeButton->setEnabled(true);
-    m_ui->moveButton->setEnabled(m_cell.total > 0);
-    m_ui->pickButton->setEnabled(m_cell.total > 0);
+    updateActions();
+}
+
+void MapPage::updateActions()
+{
+    if (m_cell.total > 0)
+        m_ui->cellHint->setText(m_selectedSku.isEmpty()
+            ? tr("Выберите товар в содержимом ячейки.")
+            : tr("Выбран товар %1.").arg(m_selectedSku));
+    m_ui->moveButton->setEnabled(!m_selectedSku.isEmpty());
+    m_ui->pickButton->setEnabled(!m_selectedSku.isEmpty());
 }
 
 void MapPage::updateLegendStyles()

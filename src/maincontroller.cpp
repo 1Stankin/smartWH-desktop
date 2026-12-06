@@ -190,38 +190,23 @@ void MainController::connectSignals()
             return;
         TaskDraft preset;
         preset.type = TaskType::Place;
-        preset.sku = m_selectedProductSku;
+        preset.sku = m_mapPage->selectedSku().isEmpty() ? m_selectedProductSku : m_mapPage->selectedSku();
         preset.toAddress = m_selectedCell.address;
         openTaskDialog(preset);
     });
-    connect(m_mapPage, &MapPage::pickRequested, this, [this] {
-        if (!m_selectedCell.isValid())
-            return;
-        const QHash<QString, int> available = availabilityForAddress(m_selectedCell.address);
-        if (available.isEmpty())
-            return;
-        TaskDraft preset;
-        preset.type = TaskType::Pick;
-        preset.sku = available.contains(m_selectedProductSku)
-            ? m_selectedProductSku
-            : m_selectedCell.rows.first().sku;
-        preset.fromAddress = m_selectedCell.address;
-        openTaskDialog(preset, available);
-    });
-    connect(m_mapPage, &MapPage::moveRequested, this, [this] {
-        if (!m_selectedCell.isValid() || m_selectedCell.total <= 0)
-            return;
-        const QHash<QString, int> available = availabilityForAddress(m_selectedCell.address);
-        if (available.isEmpty())
+    auto openFromMap = [this](TaskType type) {
+        const QString sku = m_mapPage->selectedSku();
+        const auto available = availabilityForAddress(m_selectedCell.address);
+        if (sku.isEmpty() || available.value(sku) <= 0)
             return;
         TaskDraft preset;
-        preset.type = TaskType::Move;
-        preset.sku = available.contains(m_selectedProductSku)
-            ? m_selectedProductSku
-            : m_selectedCell.rows.first().sku;
+        preset.type = type;
+        preset.sku = sku;
         preset.fromAddress = m_selectedCell.address;
         openTaskDialog(preset, available);
-    });
+    };
+    connect(m_mapPage, &MapPage::pickRequested, this, [openFromMap] { openFromMap(TaskType::Pick); });
+    connect(m_mapPage, &MapPage::moveRequested, this, [openFromMap] { openFromMap(TaskType::Move); });
 
     connect(m_tasksPage, &TasksPage::filterChanged, this, [this](const QString &key) {
         m_taskFilter = key;
@@ -269,6 +254,7 @@ void MainController::connectSignals()
             [this](const QList<Product> &products) {
                 m_productsReady = true;
                 m_allProducts = products;
+                m_mapPage->setCatalog(products);
                 m_productCount = products.size();
                 updateHomeMetrics();
                 applyProductFilter(m_productsPage->searchQuery());
@@ -375,6 +361,7 @@ void MainController::clearWarehouse()
     m_taskToSelect.clear();
     m_stockTotals.clear();
     m_allProducts.clear();
+    m_mapPage->setCatalog({});
     m_allTasks.clear();
 
     m_productCount = 0;
@@ -472,6 +459,7 @@ void MainController::applyProductFilter(const QString &query)
     for (const Product &product : m_allProducts) {
         if (needle.isEmpty()
             || product.name.contains(needle, Qt::CaseInsensitive)
+            || product.sourceName.contains(needle, Qt::CaseInsensitive)
             || product.sku.contains(needle, Qt::CaseInsensitive)
             || product.barcode.contains(needle, Qt::CaseInsensitive)
             || product.category.contains(needle, Qt::CaseInsensitive)) {
@@ -686,7 +674,7 @@ bool MainController::validateDraft(const TaskDraft &draft, QString *error) const
         if (taskTypeHasSource(draft.type) && draft.fromAddress == draft.toAddress)
             return fail(tr("Адреса источника и назначения должны различаться."));
         if (target.capacity > 0) {
-            const int free = qMax(0, target.capacity - target.total);
+            const int free = target.freeCapacity();
             if (draft.quantity > free) {
                 if (free == 0)
                     return fail(tr("Ячейка %1 заполнена.").arg(target.address));
@@ -717,7 +705,7 @@ QHash<QString, int> MainController::freeCapacityByAddress() const
         for (const WarehouseCell &cell : zone.cells) {
             if (cell.capacity > 0) {
                 result.insert(normalizeAddress(cell.address),
-                              qMax(0, cell.capacity - cell.total));
+                              cell.freeCapacity());
             }
         }
     }

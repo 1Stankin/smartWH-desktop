@@ -3,6 +3,7 @@
 #include "types.h"
 #include "warehouselayout.h"
 
+#include <QHash>
 #include <QPointF>
 #include <QWidget>
 
@@ -71,6 +72,8 @@ public:
     ~MapPage() override;
 
     void setMapModel(WarehouseMapModel *model);
+    void setCatalog(const QList<Product> &products);
+    QString selectedSku() const { return m_selectedSku; }
     void setSelectedCell(const WarehouseCell &cell);
     void clearSelection();
     void setSummary(int cells, int occupied);
@@ -89,6 +92,14 @@ private:
     void updateDetails();
     void updateLegendStyles();
     void findAddress();
+    void updateProductLocations();
+    void selectLocation(int index);
+    void updateActions();
+    QString m_selectedSku;
+
+    WarehouseMapModel *m_model = nullptr;
+    QHash<QString, Product> m_catalog;
+    QString m_productQuery;
 
     std::unique_ptr<Ui::MapPage> m_ui;
     WarehouseCell m_cell;

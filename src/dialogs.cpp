@@ -36,11 +36,9 @@ QString productLabel(const Product &product)
 {
     QString text = product.sku.isEmpty() ? product.name
                                          : QStringLiteral("%1 · %2").arg(product.sku, product.name);
-    if (product.total > 0) {
-        text += product.unit.isEmpty()
-            ? QObject::tr(" · всего %1").arg(product.total)
-            : QObject::tr(" · всего %1 %2").arg(product.total).arg(product.unit);
-    }
+    text += product.unit.isEmpty()
+        ? QObject::tr(" · всего %1").arg(product.total)
+        : QObject::tr(" · всего %1 %2").arg(product.total).arg(product.unit);
     return text;
 }
 
