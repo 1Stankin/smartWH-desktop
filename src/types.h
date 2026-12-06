@@ -24,6 +24,7 @@ struct Product {
     QString unit;
     QString category;
     int total = 0;
+    QString sourceName;
 };
 
 struct StockRecord {
@@ -54,6 +55,9 @@ struct WarehouseCell {
     int fillPercent = 0;
     QList<CellStock> rows;
 
+    int reserved = 0;
+
+    int freeCapacity() const { return qMax(0, qMax(0, capacity - total) - reserved); }
     bool isValid() const { return !address.isEmpty(); }
 };
 
@@ -66,6 +70,7 @@ struct WarehouseZone {
 
 struct WarehouseMap {
     QList<WarehouseZone> zones;
+    QString resetToken;
 
     bool isValid() const { return !zones.isEmpty(); }
 
@@ -130,6 +135,8 @@ struct Task {
     QDateTime cancelledAt;
     QString scannedCode;
     QString scannedAddress;
+    QString uid;
+    int plannedQuantity = 0;
 };
 
 struct LogEntry {
@@ -141,4 +148,5 @@ struct LogEntry {
     QString productName;
     int quantity = 0;
     QDateTime timestamp;
+    QString employeeName;
 };

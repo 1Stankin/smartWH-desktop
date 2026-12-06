@@ -8,6 +8,7 @@
 #include <QJsonValue>
 
 #include <initializer_list>
+#include <limits>
 
 namespace {
 
@@ -183,11 +184,23 @@ WarehouseMap stateFromPayload(const QByteArray &payload, bool *ok, QString *erro
     }
 
     WarehouseMap map;
+    map.resetToken = root.value(QStringLiteral("reset_token")).toString();
+    qint64 totalUnits = 0;
+    qint64 totalCapacity = 0;
     QHash<QString, int> zoneIndexes;
     for (const QJsonValue &value : cellsValue.toArray()) {
         if (!value.isObject())
             continue;
-        const WarehouseCell cell = cellFromJson(value.toObject());
+        const auto object = value.toObject();
+        const auto cell = cellFromJson(object);
+        totalUnits += cell.total;
+        totalCapacity += cell.capacity;
+        if (object.value("total").toInt(-1) < 0 || cell.capacity < 0 || cell.reserved < 0
+            || totalUnits > std::numeric_limits<int>::max()
+            || totalCapacity > std::numeric_limits<int>::max()) {
+            setError(error, QStringLiteral("Некорректное количество или вместимость склада."));
+            return {};
+        }
         if (cell.address.isEmpty())
             continue;
 
@@ -216,6 +229,7 @@ Product productFromJson(const QJsonObject &object)
     Product product;
     product.sku = stringValue(object, {"sku"});
     product.name = stringValue(object, {"name"});
+    product.sourceName = stringValue(object, {"source_name"});
     product.barcode = stringValue(object, {"barcode"});
     product.unit = stringValue(object, {"unit"});
     product.category = stringValue(object, {"category"});
@@ -245,6 +259,7 @@ WarehouseCell cellFromJson(const QJsonObject &object)
     cell.aisle = intValue(object, {"aisle"}, 0);
     cell.row = intValue(object, {"row"}, 0);
     cell.column = intValue(object, {"col", "column"}, 0);
+    cell.reserved = intValue(object, {"reserved"}, 0);
     cell.capacity = intValue(object, {"capacity"}, 0);
     cell.total = intValue(object, {"total"}, 0);
     cell.fillPercent = intValue(object, {"fill_percent", "fillPercent"}, 0);
@@ -269,7 +284,9 @@ Task taskFromJson(const QJsonObject &object)
         task.typeLabel = taskTypeLabel(task.type);
     task.fromAddress = stringValue(object, {"from_address"});
     task.toAddress = stringValue(object, {"to_address"});
-    task.quantity = intValue(object, {"qty", "quantity"}, 0);
+    task.uid = object.value(QStringLiteral("task_uid")).toString();
+    task.quantity = intValue(object, {"actual_qty", "qty", "quantity"}, 0);
+    task.plannedQuantity = intValue(object, {"planned_qty"}, task.quantity);
     task.status = taskStatusFromKey(stringValue(object, {"status"}));
     task.sku = stringValue(object, {"sku"});
     task.productName = stringValue(object, {"product_name"});
@@ -293,6 +310,7 @@ LogEntry logEntryFromJson(const QJsonObject &object)
     entry.toAddress = stringValue(object, {"to_address"});
     entry.productName = stringValue(object, {"product_name"});
     entry.quantity = intValue(object, {"qty", "quantity"}, 0);
+    entry.employeeName = object.value(QStringLiteral("employee_name")).toString();
     entry.timestamp = dateTimeValue(object, {"ts", "timestamp"});
     return entry;
 }

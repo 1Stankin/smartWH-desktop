@@ -306,7 +306,8 @@ void TaskTableModel::setTasks(const QList<Task> &tasks)
         for (int i = 0; i < tasks.size(); ++i) {
             const Task &a = m_tasks.at(i);
             const Task &b = tasks.at(i);
-            if (a.id != b.id || a.type != b.type || a.fromAddress != b.fromAddress
+            if (a.id != b.id || a.uid != b.uid || a.plannedQuantity != b.plannedQuantity
+                || a.type != b.type || a.fromAddress != b.fromAddress
                 || a.toAddress != b.toAddress || a.quantity != b.quantity
                 || a.status != b.status || a.sku != b.sku
                 || a.productName != b.productName || a.createdAt != b.createdAt
@@ -409,6 +410,8 @@ QVariant TaskTableModel::data(const QModelIndex &index, int role) const
     case 4:
         return dash(task.toAddress);
     case 5:
+        if (task.status == TaskStatus::Done && task.plannedQuantity > 0)
+            return tr("План %1 · факт %2 %3").arg(task.plannedQuantity).arg(task.quantity).arg(task.unit);
         return task.unit.isEmpty()
             ? QString::number(task.quantity)
             : QStringLiteral("%1 %2").arg(task.quantity).arg(task.unit);
@@ -464,7 +467,7 @@ void LogTableModel::setEntries(const QList<LogEntry> &entries)
             if (a.id != b.id || a.taskId != b.taskId || a.type != b.type
                 || a.productName != b.productName || a.fromAddress != b.fromAddress
                 || a.toAddress != b.toAddress || a.quantity != b.quantity
-                || a.timestamp != b.timestamp) {
+                || a.timestamp != b.timestamp || a.employeeName != b.employeeName) {
                 same = false;
                 break;
             }
@@ -491,7 +494,7 @@ int LogTableModel::rowCount(const QModelIndex &parent) const
 
 int LogTableModel::columnCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : 6;
+    return parent.isValid() ? 0 : 7;
 }
 
 QVariant LogTableModel::data(const QModelIndex &index, int role) const
@@ -532,6 +535,8 @@ QVariant LogTableModel::data(const QModelIndex &index, int role) const
         return dash(entry.toAddress);
     case 5:
         return entry.quantity;
+    case 6:
+        return dash(entry.employeeName);
     default:
         return {};
     }
@@ -556,6 +561,8 @@ QVariant LogTableModel::headerData(int section, Qt::Orientation orientation, int
         return tr("Куда");
     case 5:
         return tr("Кол-во");
+    case 6:
+        return tr("Исполнитель");
     default:
         return {};
     }
