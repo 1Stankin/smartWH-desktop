@@ -14,6 +14,7 @@ class MainWindow;
 class WarehouseService;
 class TaskService;
 class LogService;
+class EmployeesPage;
 class HomePage;
 class ProductsPage;
 class MapPage;
@@ -73,6 +74,7 @@ private:
     LogTableModel *m_logModel = nullptr;
     WarehouseMapModel *m_mapModel = nullptr;
 
+    EmployeesPage *m_employeesPage = nullptr;
     HomePage *m_homePage = nullptr;
     ProductsPage *m_productsPage = nullptr;
     MapPage *m_mapPage = nullptr;
@@ -97,6 +99,7 @@ private:
     QString m_taskFilter;
     QString m_taskToSelect;
     WarehouseCell m_selectedCell;
+    QString m_lastStateCheck;
     QString m_lastError;
     QDateTime m_lastErrorAt;
 };

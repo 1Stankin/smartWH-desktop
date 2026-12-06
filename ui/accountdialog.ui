@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AccountDialog</class>
+ <widget class="QDialog" name="AccountDialog">
+  <property name="windowTitle"><string>Аккаунт сотрудника</string></property>
+  <property name="minimumWidth"><number>400</number></property>
+  <layout class="QVBoxLayout" name="dialogLayout">
+   <property name="spacing"><number>12</number></property>
+   <property name="leftMargin"><number>22</number></property>
+   <property name="topMargin"><number>20</number></property>
+   <property name="rightMargin"><number>22</number></property>
+   <property name="bottomMargin"><number>20</number></property>
+   <item>
+    <widget class="QWidget" name="guestPanel" native="true">
+     <layout class="QFormLayout" name="credentialsLayout">
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item row="0" column="0"><widget class="QLabel" name="loginLabel"><property name="text"><string>Логин</string></property><property name="buddy"><cstring>accountLogin</cstring></property></widget></item>
+      <item row="0" column="1"><widget class="QLineEdit" name="accountLogin"><property name="maxLength"><number>64</number></property></widget></item>
+      <item row="1" column="0"><widget class="QLabel" name="passwordLabel"><property name="text"><string>Пароль</string></property><property name="buddy"><cstring>accountPassword</cstring></property></widget></item>
+      <item row="1" column="1"><widget class="QLineEdit" name="accountPassword"><property name="echoMode"><enum>QLineEdit::Password</enum></property></widget></item>
+      <item row="2" column="1"><widget class="QPushButton" name="accountSubmit"><property name="text"><string>Войти</string></property><property name="default"><bool>true</bool></property></widget></item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="memberPanel" native="true">
+     <layout class="QVBoxLayout" name="memberLayout">
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item><widget class="QLabel" name="identity"><property name="textFormat"><enum>Qt::PlainText</enum></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+      <item><widget class="QPushButton" name="logoutButton"><property name="text"><string>Выйти из аккаунта</string></property></widget></item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="serverAddress">
+     <property name="textFormat"><enum>Qt::PlainText</enum></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="httpWarning">
+     <property name="text"><string>Для входа используйте HTTPS или локальный HTTP через localhost или адрес петлевого интерфейса (127.0.0.1).</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item><widget class="QLabel" name="accountStatus"><property name="textFormat"><enum>Qt::PlainText</enum></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+   <item><widget class="QDialogButtonBox" name="buttons"><property name="standardButtons"><set>QDialogButtonBox::Close</set></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

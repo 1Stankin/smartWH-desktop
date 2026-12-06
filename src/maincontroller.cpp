@@ -1,10 +1,12 @@
 #include "maincontroller.h"
+#include "accountdialog.h"
 #include "theme.h"
 #include "apiclient.h"
 #include "appconfig.h"
 #include "datasetfile.h"
 #include "dialogs.h"
 #include "domain.h"
+#include "employeespage.h"
 #include "homepage.h"
 #include "journalpage.h"
 #include "mainwindow.h"
@@ -16,6 +18,7 @@
 
 #include <QAbstractButton>
 #include <QDialog>
+#include <QTimer>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -47,6 +50,19 @@ MainController::MainController(AppConfig *config, MainWindow *window, QObject *p
 void MainController::start()
 {
     m_serverGeneration = m_api->serverGeneration();
+    auto *refresh = new QTimer(this);
+    connect(refresh, &QTimer::timeout, this, [this] {
+        if (!m_window->isVisible() || m_datasetAction == DatasetAction::Importing)
+            return;
+        m_warehouse->loadState();
+        if (!m_productsReady)
+            m_warehouse->loadProducts();
+        if (m_tasksPage->isVisible() || m_homePage->isVisible())
+            m_tasksService->loadTasks();
+        if (m_journalPage->isVisible() || m_homePage->isVisible())
+            m_logService->loadLog();
+    });
+    refresh->start(3000);
     m_api->startHealthMonitoring();
     m_homePage->setServerAddress(m_config->baseUrl());
     m_window->showStatusMessage(tr("Подключение к %1").arg(m_config->baseUrl()), 4000);
@@ -75,11 +91,32 @@ void MainController::buildUi()
     m_window->addPage(tr("Карта склада"), m_mapPage);
     m_window->addPage(tr("Задания"), m_tasksPage);
     m_window->addPage(tr("Журнал"), m_journalPage);
+    m_employeesPage = new EmployeesPage(m_api);
+    m_window->addEmployeesPage(m_employeesPage);
 }
 
 void MainController::connectSignals()
 {
+    connect(m_api, &ApiClient::warehouseChanged, this, [this] {
+        m_serverGeneration = m_api->serverGeneration();
+        clearWarehouse();
+        setDatasetAction(DatasetAction::Idle);
+        loadAll();
+        m_window->showStatusMessage(tr("Склад или задание изменились. Проверьте данные и выберите задание заново."), 9000);
+    });
+    connect(m_api, &ApiClient::sessionExpired, this, [this] {
+        m_window->showStatusMessage(tr("Сеанс истёк. Войдите снова для работы от своего имени."), 10000);
+    });
+    connect(m_warehouse, &WarehouseService::stateChecked, this, [this] {
+        m_lastStateCheck = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
+        m_window->setDataFreshness(tr("Остатки · %1").arg(m_lastStateCheck));
+    });
     connect(m_api, &ApiClient::connectionStateChanged, m_homePage, &HomePage::setConnectionState);
+    connect(m_employeesPage, &EmployeesPage::accountRequested, this, [this] {
+        auto *dialog = new AccountDialog(m_api, m_window);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    });
     connect(m_window, &MainWindow::settingsRequested,
             this, &MainController::openSettings);
     connect(m_window, &MainWindow::globalSearchRequested, this, [this](const QString &query) {
@@ -100,6 +137,8 @@ void MainController::connectSignals()
             m_tasksService->loadTasks();
         } else if (page == m_journalPage) {
             m_logService->loadLog();
+        } else if (page == m_employeesPage) {
+            m_employeesPage->refresh();
         }
     });
     connect(m_warehouse, &WarehouseService::datasetImported, this,
@@ -273,10 +312,9 @@ void MainController::connectSignals()
             });
     connect(m_tasksService, &TaskService::taskCreated, this, [this](const Task &task) {
         m_taskToSelect = task.id;
-        m_window->showStatusMessage(
-            task.id.isEmpty() ? tr("Задание создано")
-                              : tr("Задание #%1 создано").arg(task.id), 5000);
+        m_window->showStatusMessage(tr("Задание #%1 создано").arg(task.id), 5000);
         m_tasksService->loadTasks(RefreshMode::AfterMutation);
+        m_warehouse->loadState(RefreshMode::AfterMutation);
     });
     connect(m_tasksService, &TaskService::taskConfirmed, this,
             [this](const QString &taskId, int moved, bool alreadyDone, const QString &message) {
@@ -310,11 +348,14 @@ void MainController::connectSignals()
                     m_window->showStatusMessage(tr("Задание отменено"), 5000);
                 }
                 m_tasksService->loadTasks(RefreshMode::AfterMutation);
+                m_warehouse->loadState(RefreshMode::AfterMutation);
             });
 
     connect(m_logService, &LogService::logLoaded, this,
             [this](const QList<LogEntry> &entries) {
+                const QString selected = m_journalPage->selectedEntryId();
                 m_logModel->setEntries(entries);
+                m_journalPage->selectEntry(selected);
                 m_journalPage->setSummary(entries.size());
                 m_logCount = entries.size();
                 updateHomeMetrics();
@@ -326,8 +367,13 @@ void MainController::connectSignals()
             this, &MainController::showError);
     connect(m_logService, &LogService::requestFailed,
             this, &MainController::showError);
-    connect(m_tasksService, &TaskService::operationFailed,
-            this, &MainController::showOperationError);
+    connect(m_tasksService, &TaskService::operationFailed, this,
+            [this](const QString &title, const QString &message) {
+                m_tasksService->loadTasks(RefreshMode::AfterMutation);
+                m_warehouse->loadState(RefreshMode::AfterMutation);
+                m_logService->loadLog(RefreshMode::AfterMutation);
+                showOperationError(title, message);
+            });
 
     connect(m_config, &AppConfig::changed, this, [this] {
         if (m_serverGeneration != m_api->serverGeneration()) {
@@ -353,6 +399,8 @@ void MainController::loadAll()
 
 void MainController::clearWarehouse()
 {
+    m_lastStateCheck.clear();
+    m_window->setDataFreshness(tr("Загрузка…"));
     m_stateReady = false;
     m_productsReady = false;
     m_selectedProductSku.clear();
@@ -570,7 +618,11 @@ void MainController::openTaskDialog(const TaskDraft &preset,
     }
 
     const quint64 generation = m_api->serverGeneration();
-    TaskDialog dialog(m_allProducts, availableAtSource, freeCapacityByAddress(), preset, m_window, m_api);
+    auto products = m_allProducts;
+    for (Product &product : products)
+        product.total = m_stockTotals.value(product.sku);
+    TaskDialog dialog(products, availableAtSource, freeCapacityByAddress(), preset, m_window, m_api);
+    connect(m_api, &ApiClient::warehouseChanged, &dialog, &QDialog::reject);
     if (dialog.exec() != QDialog::Accepted || generation != m_api->serverGeneration())
         return;
 
@@ -601,17 +653,20 @@ void MainController::cancelTask(const QString &taskId)
     box.button(QMessageBox::Yes)->setText(tr("Отменить"));
     box.button(QMessageBox::No)->setText(tr("Оставить"));
     const quint64 generation = m_api->serverGeneration();
+    connect(m_api, &ApiClient::warehouseChanged, &box, &QDialog::reject);
     if (box.exec() != QMessageBox::Yes || generation != m_api->serverGeneration())
         return;
 
-    m_tasksService->cancelTask(task.id);
+    m_tasksService->cancelTask(task);
     m_window->showStatusMessage(tr("Отменяю задание…"), 3000);
 }
 
 void MainController::deleteTask(const QString &taskId)
 {
-    if (m_taskModel->rowForId(taskId) < 0)
+    const int row = m_taskModel->rowForId(taskId);
+    if (row < 0)
         return;
+    const Task task = m_taskModel->taskAt(row);
 
     QMessageBox box(QMessageBox::Question, tr("Удаление задания"),
                     tr("Удалить задание #%1?").arg(taskId),
@@ -623,10 +678,11 @@ void MainController::deleteTask(const QString &taskId)
     box.button(QMessageBox::Yes)->setText(tr("Удалить"));
     box.button(QMessageBox::No)->setText(tr("Оставить"));
     const quint64 generation = m_api->serverGeneration();
+    connect(m_api, &ApiClient::warehouseChanged, &box, &QDialog::reject);
     if (box.exec() != QMessageBox::Yes || generation != m_api->serverGeneration())
         return;
 
-    m_tasksService->deleteTask(taskId);
+    m_tasksService->deleteTask(task);
     m_window->showStatusMessage(tr("Удаляю задание…"), 3000);
 }
 
@@ -723,9 +779,12 @@ void MainController::openConfirmDialog(const QString &taskId)
 
     const quint64 generation = m_api->serverGeneration();
     ConfirmDialog dialog(task, m_window);
+    dialog.setWindowTitle(tr("Подтверждение · %1").arg(m_api->signedIn() ? m_api->accountLogin() : tr("Гость")));
+    connect(m_api, &ApiClient::sessionChanged, &dialog, &QDialog::reject);
+    connect(m_api, &ApiClient::warehouseChanged, &dialog, &QDialog::reject);
     if (dialog.exec() != QDialog::Accepted || generation != m_api->serverGeneration())
         return;
-    m_tasksService->confirmTask(task.id, dialog.scannedCode(), dialog.actualQuantity());
+    m_tasksService->confirmTask(task, dialog.scannedCode(), dialog.actualQuantity());
     m_window->showStatusMessage(tr("Подтверждаю задание…"), 3000);
 }
 
@@ -744,6 +803,8 @@ void MainController::openSettings()
 
 void MainController::showError(const QString &title, const QString &message)
 {
+    m_window->setDataFreshness(m_lastStateCheck.isEmpty()
+        ? tr("Нет связи") : tr("Устарели · %1").arg(m_lastStateCheck));
     const QString text = QStringLiteral("%1: %2").arg(title, message);
     const QDateTime now = QDateTime::currentDateTime();
     if (m_lastErrorAt.isValid() && m_lastErrorAt.msecsTo(now) < 8000)

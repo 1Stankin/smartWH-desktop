@@ -23,6 +23,7 @@ public:
     void importDataset(const QByteArray &body, const QByteArray &contentType);
 
 signals:
+    void stateChecked();
     void stateLoaded(const WarehouseMap &map);
     void productsLoaded(const QList<Product> &products);
     void datasetExported(const QString &path);
@@ -50,9 +51,9 @@ public:
 
     void loadTasks(RefreshMode mode = RefreshMode::Normal);
     void createTask(const TaskDraft &draft);
-    void confirmTask(const QString &taskId, const QString &scannedCode, int actualQuantity);
-    void cancelTask(const QString &taskId);
-    void deleteTask(const QString &taskId);
+    void confirmTask(const Task &task, const QString &scannedCode, int actualQuantity);
+    void cancelTask(const Task &task);
+    void deleteTask(const Task &task);
 
 signals:
     void tasksLoaded(const QList<Task> &tasks);
@@ -87,4 +88,5 @@ private:
     ApiClient *m_api = nullptr;
     std::optional<quint64> m_logLoading;
     bool m_logRefreshPending = false;
+    quint64 m_sessionRevision = 0;
 };

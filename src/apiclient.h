@@ -2,6 +2,7 @@
 
 #include "connectionstatus.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -26,15 +27,35 @@ public:
     QNetworkReply *post(const QString &path, const QByteArray &body, const QByteArray &contentType);
     QNetworkReply *patch(const QString &path, const QJsonObject &body);
 
-    QNetworkReply *deleteResource(const QString &path);
+    QNetworkReply *getSnapshot(const QString &path);
+    void keepSnapshotTag(const QString &path, QNetworkReply *reply);
+    QNetworkReply *taskRequest(const QString &path, const QJsonObject &body,
+                               const QString &taskUid = {}, bool deleting = false);
+    bool acceptWarehouse(const QString &token);
+    QString warehouseToken() const { return m_warehouseToken; }
+    QString serverAddress() const;
+    QString accountLogin() const { return m_login; }
+    QDateTime sessionExpiry() const { return m_expiry; }
+
+    bool canSendCredentials() const;
+    bool usesRemoteHttp() const;
+    bool signedIn() const { return !m_sessionToken.isEmpty(); }
+    bool isAdmin() const { return m_role == QStringLiteral("admin"); }
+    QString accountName() const { return m_accountName; }
+    bool setSession(const QJsonObject &session);
+    void clearSession();
 
     void startHealthMonitoring(int intervalMs = 15000);
     quint64 serverGeneration() const { return m_serverGeneration; }
-    void invalidateWarehouseRequests() { ++m_serverGeneration; }
+    void invalidateWarehouseRequests();
     static bool isSuccess(QNetworkReply *reply);
     static QString errorMessage(QNetworkReply *reply);
 
 signals:
+    void sessionChanged();
+    void serverChanged();
+    void warehouseChanged();
+    void sessionExpired();
     void connectionStateChanged(ConnectionStatus status);
 
 private:
@@ -47,6 +68,14 @@ private:
     AppConfig *m_config = nullptr;
     QNetworkAccessManager *m_network = nullptr;
     QString m_baseUrl;
+    QByteArray m_sessionToken;
+    QHash<QString, QByteArray> m_snapshotTags;
+    QString m_warehouseToken;
+    QString m_login;
+    QDateTime m_expiry;
+    QTimer m_expiryTimer;
+    QString m_accountName;
+    QString m_role;
     QTimer m_healthTimer;
     QNetworkReply *m_healthReply = nullptr;
     ConnectionStatus m_healthStatus = ConnectionStatus::Checking;

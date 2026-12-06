@@ -28,6 +28,16 @@ constexpr int SidebarAnimationMs = 160;
 constexpr int CompactSidebarWidth = 72;
 constexpr int ExpandedSidebarWidth = 244;
 
+QScrollArea *pageContainer(const QString &title, QWidget *page)
+{
+    auto *scrollArea = new QScrollArea;
+    scrollArea->setAccessibleName(title);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setWidget(page);
+    return scrollArea;
+}
+
 }
 
 MainWindow::MainWindow(QWidget *parent)
@@ -38,8 +48,16 @@ MainWindow::MainWindow(QWidget *parent)
     m_navigation = ui.Navigation;
     m_stack = ui.Content;
     m_search = ui.GlobalSearch;
+    m_dataFreshness = ui.dataFreshness;
     m_themeButton = ui.ThemeButton;
     m_settingsButton = ui.settingsButton;
+    m_employeesButton = ui.employeesButton;
+    connect(m_employeesButton, &QPushButton::clicked, this, [this] {
+        if (m_employeesContainer) {
+            m_stack->setCurrentWidget(m_employeesContainer);
+            m_employeesButton->setChecked(true);
+        }
+    });
     m_sidebarToggle = ui.SidebarToggle;
     m_sidebar = ui.Sidebar;
     m_logo = ui.BrandLogo;
@@ -95,17 +113,16 @@ MainWindow::MainWindow(QWidget *parent)
         QSettings().setValue(QStringLiteral("ui/sidebarExpanded"), m_sidebarExpandedPreference);
         setSidebarCompact(!m_sidebarExpandedPreference, true);
     });
-    connect(m_navigation, &QListWidget::currentRowChanged,
-            m_stack, &QStackedWidget::setCurrentIndex);
     connect(m_navigation, &QListWidget::currentRowChanged, this, [this](int row) {
-        updateThemeButton();
-        emit currentPageChanged(row);
-        for (int i = 0; i < m_navigation->count(); ++i) {
-            QListWidgetItem *item = m_navigation->item(i);
-            const bool selected = i == m_navigation->currentRow();
-            item->setIcon(Theme::lineIcon(i, Theme::instance().color(
-                selected ? Theme::Role::Accent : Theme::Role::Muted)));
-        }
+        if (row >= 0)
+            m_stack->setCurrentIndex(row);
+    });
+    connect(m_stack, &QStackedWidget::currentChanged, this, [this](int index) {
+        const bool employees = m_stack->currentWidget() == m_employeesContainer;
+        m_employeesButton->setChecked(employees);
+        m_navigation->setCurrentRow(employees ? -1 : index);
+        updateIcons();
+        emit currentPageChanged(index);
     });
     connect(m_search, &QLineEdit::returnPressed, this, [this] {
         emit globalSearchRequested(m_search->text().trimmed());
@@ -113,22 +130,22 @@ MainWindow::MainWindow(QWidget *parent)
     auto *themeTransition = new ThemeTransition(this);
     connect(m_themeButton, &QPushButton::clicked, themeTransition, &ThemeTransition::toggleTheme);
     connect(&Theme::instance(), &Theme::changed, this, [this] {
-        updateThemeButton();
+        updateIcons();
         updateLogo();
-        for (int i = 0; i < m_navigation->count(); ++i) {
-            QListWidgetItem *item = m_navigation->item(i);
-            const bool selected = i == m_navigation->currentRow();
-            item->setIcon(Theme::lineIcon(i, Theme::instance().color(
-                selected ? Theme::Role::Accent : Theme::Role::Muted)));
-        }
     });
 
-    updateThemeButton();
+    updateIcons();
     updateLogo();
     m_sidebarExpandedPreference = QSettings().value(QStringLiteral("ui/sidebarExpanded"), true).toBool();
     m_sidebarForcedCompact = width() < CompactSidebarBreakpoint;
     m_sidebarToggle->setVisible(!m_sidebarForcedCompact);
     setSidebarCompact(m_sidebarForcedCompact || !m_sidebarExpandedPreference, false);
+}
+
+void MainWindow::addEmployeesPage(QWidget *page)
+{
+    m_employeesContainer = pageContainer(m_employeesButton->accessibleName(), page);
+    m_stack->addWidget(m_employeesContainer);
 }
 
 void MainWindow::addPage(const QString &title, QWidget *page)
@@ -140,12 +157,7 @@ void MainWindow::addPage(const QString &title, QWidget *page)
     const int index = m_navigation->count() - 1;
     item->setIcon(Theme::lineIcon(index, Theme::instance().color(
         index == m_navigation->currentRow() ? Theme::Role::Accent : Theme::Role::Muted)));
-    auto *scrollArea = new QScrollArea;
-    scrollArea->setAccessibleName(title);
-    scrollArea->setFrameShape(QFrame::NoFrame);
-    scrollArea->setWidgetResizable(true);
-    scrollArea->setWidget(page);
-    m_stack->addWidget(scrollArea);
+    m_stack->insertWidget(index, pageContainer(title, page));
     if (m_navigation->count() == 1)
         m_navigation->setCurrentRow(0);
 }
@@ -219,7 +231,8 @@ void MainWindow::styleSidebar(bool compact)
         return;
     m_brandTitle->setVisible(!compact);
     m_navigation->setProperty("compact", compact);
-    m_settingsButton->setText(compact ? QString() : m_settingsButton->accessibleName());
+    for (QPushButton *button : {m_settingsButton, m_employeesButton})
+        button->setText(compact ? QString() : button->accessibleName());
 
     for (int i = 0; i < m_navigation->count(); ++i) {
         QListWidgetItem *item = m_navigation->item(i);
@@ -230,7 +243,12 @@ void MainWindow::styleSidebar(bool compact)
 void MainWindow::setCurrentPage(int index)
 {
     if (index >= 0 && index < m_stack->count())
-        m_navigation->setCurrentRow(index);
+        m_stack->setCurrentIndex(index);
+}
+
+void MainWindow::setDataFreshness(const QString &text)
+{
+    m_dataFreshness->setText(text);
 }
 
 void MainWindow::showStatusMessage(const QString &message, int timeout)
@@ -283,14 +301,22 @@ void MainWindow::positionStatusMessage()
                           height() - margin - m_statusMessage->height());
 }
 
-void MainWindow::updateThemeButton()
+void MainWindow::updateIcons()
 {
     if (m_sidebarToggle)
         m_sidebarToggle->setIcon(Theme::instance().sidebarIcon(m_sidebarCompact));
     if (m_themeButton)
         m_themeButton->setIcon(Theme::instance().toggleIcon());
+    if (m_employeesButton)
+        m_employeesButton->setIcon(Theme::instance().employeesIcon(m_employeesButton->isChecked()));
     if (m_settingsButton)
         m_settingsButton->setIcon(Theme::lineIcon(5, Theme::instance().color(Theme::Role::Muted)));
+    for (int i = 0; i < m_navigation->count(); ++i) {
+        QListWidgetItem *item = m_navigation->item(i);
+        const bool selected = i == m_navigation->currentRow();
+        item->setIcon(Theme::lineIcon(i, Theme::instance().color(
+            selected ? Theme::Role::Accent : Theme::Role::Muted)));
+    }
 }
 
 void MainWindow::updateLogo()

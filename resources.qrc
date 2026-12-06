@@ -42,6 +42,7 @@
         <file alias="moon.svg">assets/tabler/moon.svg</file>
         <file alias="package.svg">assets/tabler/package.svg</file>
         <file alias="sun.svg">assets/tabler/sun.svg</file>
+        <file alias="user.svg">assets/tabler/user.svg</file>
         <file alias="trash.svg">assets/tabler/trash.svg</file>
     </qresource>
 </RCC>

@@ -185,6 +185,11 @@ QIcon Theme::sidebarIcon(bool collapsed) const
     return tintedIcon(collapsed ? "chevron-right" : "chevron-left", color(Role::Text), 20);
 }
 
+QIcon Theme::employeesIcon(bool selected) const
+{
+    return tintedIcon("user", color(selected ? Role::Accent : Role::Muted), 22);
+}
+
 QIcon Theme::deleteIcon() const
 {
     return tintedIcon("trash", color(Role::Danger), 40);

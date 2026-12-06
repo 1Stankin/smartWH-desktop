@@ -1,6 +1,8 @@
 #include "apiclient.h"
 #include "appconfig.h"
 
+#include <limits>
+#include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QJsonValue>
@@ -15,15 +17,84 @@ ApiClient::ApiClient(AppConfig *config, QObject *parent)
     , m_network(new QNetworkAccessManager(this))
     , m_baseUrl(config->baseUrl())
 {
+    m_expiryTimer.setSingleShot(true);
+    m_expiryTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_expiryTimer, &QTimer::timeout, this, [this] {
+        clearSession();
+        emit sessionExpired();
+    });
     connect(&m_healthTimer, &QTimer::timeout, this, &ApiClient::checkHealth);
     connect(m_config, &AppConfig::changed, this, [this] {
         if (m_baseUrl != m_config->baseUrl()) {
             m_baseUrl = m_config->baseUrl();
-            ++m_serverGeneration;
+            invalidateWarehouseRequests();
+            clearSession();
+            emit serverChanged();
             if (m_healthTimer.isActive())
                 resetHealthMonitor();
         }
     });
+    connect(m_network, &QNetworkAccessManager::finished, this, [this](QNetworkReply *reply) {
+        if (signedIn() && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 401
+            && reply->request().rawHeader("Authorization") == "Bearer " + m_sessionToken) {
+            clearSession();
+            emit sessionExpired();
+        }
+    });
+}
+
+bool ApiClient::canSendCredentials() const
+{
+    const QUrl url(m_baseUrl);
+    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+        || url.hasFragment() || url.hasQuery())
+        return false;
+    return url.scheme() == QStringLiteral("https")
+        || (url.scheme() == QStringLiteral("http") && !usesRemoteHttp());
+}
+
+bool ApiClient::usesRemoteHttp() const
+{
+    const QUrl url(m_baseUrl);
+    return url.scheme() == QStringLiteral("http") && url.host() != QStringLiteral("localhost")
+        && !QHostAddress(url.host()).isLoopback();
+}
+
+bool ApiClient::setSession(const QJsonObject &session)
+{
+    const QString token = session.value(QStringLiteral("token")).toString();
+    const QString role = session.value(QStringLiteral("role")).toString();
+    const QString name = session.value(QStringLiteral("name")).toString();
+    const QString login = session.value(QStringLiteral("login")).toString().trimmed();
+    const QDateTime expiry = QDateTime::fromString(session.value(QStringLiteral("expires_at")).toString(),
+                                                   Qt::ISODate);
+    const qint64 lifetime = QDateTime::currentDateTimeUtc().msecsTo(expiry);
+    if (!canSendCredentials() || login.isEmpty() || !expiry.isValid()
+        || lifetime <= 0 || lifetime > std::numeric_limits<int>::max()
+        || token.trimmed().isEmpty() || name.trimmed().isEmpty()
+        || (role != QStringLiteral("admin") && role != QStringLiteral("employee")))
+        return false;
+    m_sessionToken = token.toUtf8();
+    m_login = login;
+    m_expiry = expiry;
+    m_expiryTimer.start(int(lifetime));
+    m_role = role;
+    m_accountName = name;
+    emit sessionChanged();
+    return true;
+}
+
+void ApiClient::clearSession()
+{
+    if (!signedIn())
+        return;
+    m_expiryTimer.stop();
+    m_expiry = {};
+    m_login.clear();
+    m_sessionToken.clear();
+    m_role.clear();
+    m_accountName.clear();
+    emit sessionChanged();
 }
 
 QNetworkReply *ApiClient::get(const QString &path, const QUrlQuery &query)
@@ -60,9 +131,66 @@ QNetworkReply *ApiClient::patch(const QString &path, const QJsonObject &body)
     return send("PATCH", path, QJsonDocument(body).toJson(QJsonDocument::Compact));
 }
 
-QNetworkReply *ApiClient::deleteResource(const QString &path)
+QString ApiClient::serverAddress() const
 {
-    return m_network->deleteResource(makeRequest(endpoint(path)));
+    return QUrl(m_baseUrl).toDisplayString(QUrl::RemoveUserInfo | QUrl::RemoveQuery | QUrl::RemoveFragment);
+}
+
+void ApiClient::invalidateWarehouseRequests()
+{
+    ++m_serverGeneration;
+    m_warehouseToken.clear();
+    m_snapshotTags.clear();
+}
+
+bool ApiClient::acceptWarehouse(const QString &token)
+{
+    if (m_warehouseToken.isEmpty() || m_warehouseToken == token) {
+        m_warehouseToken = token;
+        return true;
+    }
+    invalidateWarehouseRequests();
+    emit warehouseChanged();
+    return false;
+}
+
+QNetworkReply *ApiClient::getSnapshot(const QString &path)
+{
+    auto request = makeRequest(endpoint(path));
+    const auto tag = m_snapshotTags.value(path);
+    if (!tag.isEmpty())
+        request.setRawHeader("If-None-Match", tag);
+    return m_network->get(request);
+}
+
+void ApiClient::keepSnapshotTag(const QString &path, QNetworkReply *reply)
+{
+    m_snapshotTags.insert(path, reply->rawHeader("ETag"));
+}
+
+QNetworkReply *ApiClient::taskRequest(const QString &path, const QJsonObject &body,
+                                      const QString &taskUid, bool deleting)
+{
+    auto request = makeRequest(endpoint(path));
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    if (path == QStringLiteral("tasks"))
+        request.setRawHeader("X-Warehouse-Token", m_warehouseToken.toUtf8());
+    else
+        request.setRawHeader("X-Task-Uid", taskUid.toLatin1());
+    auto *reply = deleting ? m_network->deleteResource(request)
+                           : m_network->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_serverGeneration] {
+        if (generation != m_serverGeneration ||
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 409)
+            return;
+        const auto error = QJsonDocument::fromJson(reply->peek(8192)).object();
+        const QString code = error.value(QStringLiteral("code")).toString();
+        if (code == QStringLiteral("stale_task") || code == QStringLiteral("stale_warehouse")) {
+            invalidateWarehouseRequests();
+            emit warehouseChanged();
+        }
+    });
+    return reply;
 }
 
 bool ApiClient::isSuccess(QNetworkReply *reply)
@@ -133,7 +261,9 @@ QString ApiClient::errorMessage(QNetworkReply *reply)
 
 QNetworkReply *ApiClient::send(const QByteArray &verb, const QString &path, const QByteArray &body)
 {
-    const QNetworkRequest request = makeRequest(endpoint(path));
+    QNetworkRequest request = makeRequest(endpoint(path));
+    if (path == QStringLiteral("/auth/login"))
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     if (verb == QByteArrayLiteral("POST"))
         return m_network->post(request, body);
     return m_network->sendCustomRequest(request, verb, body);
@@ -154,10 +284,13 @@ QNetworkRequest ApiClient::makeRequest(const QUrl &url) const
 {
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    if (signedIn() && canSendCredentials())
+        request.setRawHeader("Authorization", "Bearer " + m_sessionToken);
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("User-Agent", "smartWH-desktop/0.2");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
+                         signedIn() ? QNetworkRequest::SameOriginRedirectPolicy
+                                    : QNetworkRequest::NoLessSafeRedirectPolicy);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     request.setTransferTimeout(20000);
 #endif

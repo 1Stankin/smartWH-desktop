@@ -19,6 +19,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
 set(PROJECT_SOURCES
     src/main.cpp
     resources.qrc
+    ui/accountdialog.ui
     ui/mainwindow.ui
     ui/homepage.ui
     ui/productspage.ui
@@ -37,6 +38,8 @@ set(PROJECT_SOURCES
     src/appconfig.cpp
     src/datasetfile.h
     src/datasetfile.cpp
+    src/accountdialog.cpp
+    src/accountdialog.h
     src/apiclient.h
     src/apiclient.cpp
     src/theme.h
@@ -49,6 +52,8 @@ set(PROJECT_SOURCES
     src/services.cpp
     src/mainwindow.h
     src/mainwindow.cpp
+    src/employeespage.h
+    src/employeespage.cpp
     src/homepage.h
     src/homepage.cpp
     src/productspage.h

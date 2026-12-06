@@ -7,10 +7,23 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QSaveFile>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
 
 namespace {
+
+bool validUid(const QString &uid)
+{
+    static const QRegularExpression pattern(QStringLiteral("^[0-9a-fA-F]{32}$"));
+    return pattern.match(uid).hasMatch();
+}
+
+bool notModified(QNetworkReply *reply)
+{
+    return reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 304
+        && reply->request().hasRawHeader("If-None-Match");
+}
 
 QString encodedId(const QString &id)
 {
@@ -36,7 +49,7 @@ void WarehouseService::loadState(RefreshMode mode)
     m_stateLoading = generation;
     m_stateRefreshPending = false;
 
-    QNetworkReply *reply = m_api->get(QStringLiteral("state"));
+    QNetworkReply *reply = m_api->getSnapshot(QStringLiteral("state"));
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
@@ -44,6 +57,10 @@ void WarehouseService::loadState(RefreshMode mode)
         m_stateLoading.reset();
         if (m_stateRefreshPending) {
             loadState();
+            return;
+        }
+        if (notModified(reply)) {
+            emit stateChecked();
             return;
         }
         if (!ApiClient::isSuccess(reply)) {
@@ -59,7 +76,15 @@ void WarehouseService::loadState(RefreshMode mode)
             emit requestFailed(tr("Не удалось получить состояние склада"), error);
             return;
         }
+        if (map.resetToken.isEmpty()) {
+            emit requestFailed(tr("Не удалось получить состояние склада"), tr("Отсутствует идентификатор склада."));
+            return;
+        }
+        if (!m_api->acceptWarehouse(map.resetToken))
+            return;
+        m_api->keepSnapshotTag(QStringLiteral("state"), reply);
         emit stateLoaded(map);
+        emit stateChecked();
     });
 }
 
@@ -172,6 +197,14 @@ void WarehouseService::loadProductsPage(quint64 generation, int offset)
             return;
         }
 
+        const QString token = page.value(QStringLiteral("reset_token")).toString();
+        if (token.isEmpty()) {
+            m_productsLoading.reset();
+            emit requestFailed(tr("Не удалось загрузить товары"), tr("Отсутствует идентификатор склада."));
+            return;
+        }
+        if (!m_api->acceptWarehouse(token))
+            return;
         const QJsonArray rows = products.toArray();
         for (const QJsonValue &value : rows) {
             const Product product = JsonCodec::productFromJson(value.toObject());
@@ -214,7 +247,7 @@ void TaskService::loadTasks(RefreshMode mode)
     m_tasksLoading = generation;
     m_tasksRefreshPending = false;
 
-    QNetworkReply *reply = m_api->get(QStringLiteral("tasks"));
+    QNetworkReply *reply = m_api->getSnapshot(QStringLiteral("tasks"));
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
@@ -224,6 +257,8 @@ void TaskService::loadTasks(RefreshMode mode)
             loadTasks();
             return;
         }
+        if (notModified(reply))
+            return;
         if (!ApiClient::isSuccess(reply)) {
             emit requestFailed(tr("Не удалось загрузить задания"), ApiClient::errorMessage(reply));
             return;
@@ -231,64 +266,84 @@ void TaskService::loadTasks(RefreshMode mode)
 
         bool ok = false;
         QString error;
-        const QJsonArray array = JsonCodec::arrayFromPayload(reply->readAll(), &ok, &error);
-        if (!ok) {
-            emit requestFailed(tr("Не удалось загрузить задания"), error);
+        const auto object = JsonCodec::objectFromPayload(reply->readAll(), &ok, &error);
+        const auto token = object.value(QStringLiteral("reset_token")).toString();
+        const auto entries = object.value(QStringLiteral("tasks"));
+        if (!ok || token.isEmpty() || !entries.isArray() || object.value("has_more").toBool()) {
+            emit requestFailed(tr("Не удалось загрузить задания"), tr("Сервер вернул неполную очередь."));
             return;
         }
+        if (!m_api->acceptWarehouse(token))
+            return;
 
         QList<Task> tasks;
+        const auto array = entries.toArray();
         tasks.reserve(array.size());
         for (const QJsonValue &value : array) {
-            if (value.isObject())
-                tasks.append(JsonCodec::taskFromJson(value.toObject()));
+            const Task task = JsonCodec::taskFromJson(value.toObject());
+            if (task.id.toLongLong() <= 0 || !validUid(task.uid)) {
+                emit requestFailed(tr("Не удалось загрузить задания"), tr("Некорректный идентификатор задания."));
+                return;
+            }
+            tasks.append(task);
         }
+        m_api->keepSnapshotTag(QStringLiteral("tasks"), reply);
         emit tasksLoaded(tasks);
     });
 }
 
 void TaskService::createTask(const TaskDraft &draft)
 {
-    QNetworkReply *reply = m_api->post(QStringLiteral("tasks"),
-                                      JsonCodec::taskDraftToJson(draft));
+    if (m_api->warehouseToken().isEmpty()) {
+        emit operationFailed(tr("Создание задания"), tr("Сначала обновите склад."));
+        return;
+    }
+    QNetworkReply *reply = m_api->taskRequest(QStringLiteral("tasks"), JsonCodec::taskDraftToJson(draft));
     connect(reply, &QNetworkReply::finished, this, [this, reply, draft, generation = m_api->serverGeneration()] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
             return;
         if (!ApiClient::isSuccess(reply)) {
-            emit operationFailed(tr("Не удалось создать задание"), ApiClient::errorMessage(reply));
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            emit operationFailed(tr("Не удалось создать задание"),
+                status == 0 || status >= 500
+                    ? tr("Сервер не подтвердил результат. Проверьте очередь перед повтором.")
+                    : ApiClient::errorMessage(reply));
             return;
         }
 
         bool ok = false;
         QString error;
         const QJsonObject object = JsonCodec::objectFromPayload(reply->readAll(), &ok, &error);
-        Task task;
-        if (ok && !object.isEmpty())
-            task = JsonCodec::taskFromJson(object);
-        if (task.id.isEmpty()) {
-            task.type = draft.type;
-            task.typeLabel = taskTypeLabel(draft.type);
-            task.sku = draft.sku;
-            task.productName = draft.productName;
-            task.fromAddress = draft.fromAddress;
-            task.toAddress = draft.toAddress;
-            task.quantity = draft.quantity;
+        const Task task = JsonCodec::taskFromJson(object);
+        if (!ok || task.id.toLongLong() <= 0 || !validUid(task.uid) || task.sku != draft.sku
+            || object.value("status").toString() != QStringLiteral("new")
+            || object.value("type").toString() != taskTypeKey(draft.type)
+            || task.quantity != draft.quantity || task.fromAddress != draft.fromAddress
+            || task.toAddress != draft.toAddress) {
+            emit operationFailed(tr("Создание не подтверждено"),
+                                 tr("Ответ сервера неполный. Проверьте очередь перед повтором."));
+            return;
         }
         emit taskCreated(task);
     });
 }
 
-void TaskService::confirmTask(const QString &taskId, const QString &scannedCode,
+void TaskService::confirmTask(const Task &task, const QString &scannedCode,
                               int actualQuantity)
 {
+    const QString taskId = task.id;
+    if (!validUid(task.uid)) {
+        emit operationFailed(tr("Задание устарело"), tr("Обновите очередь и выберите задание заново."));
+        return;
+    }
     QJsonObject body;
     if (!scannedCode.trimmed().isEmpty())
         body.insert(QStringLiteral("scanned_code"), scannedCode.trimmed());
     body.insert(QStringLiteral("actual_qty"), actualQuantity);
 
-    QNetworkReply *reply = m_api->post(
-        QStringLiteral("tasks/%1/confirm").arg(encodedId(taskId)), body);
+    QNetworkReply *reply = m_api->taskRequest(
+        QStringLiteral("tasks/%1/confirm").arg(encodedId(taskId)), body, task.uid);
     connect(reply, &QNetworkReply::finished, this, [this, reply, taskId, actualQuantity, generation = m_api->serverGeneration()] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
@@ -312,7 +367,7 @@ void TaskService::confirmTask(const QString &taskId, const QString &scannedCode,
             const QString reason = object.value(QStringLiteral("code")).toString(
                 object.value(QStringLiteral("reason")).toString());
             const QString message = object.value(QStringLiteral("message")).toString();
-            if (reason == QStringLiteral("already_done"))
+            if (reason == QStringLiteral("already_done") && object.value("task").toVariant().toString() == taskId)
                 emit taskConfirmed(taskId, 0, true, message);
             else
                 emit operationFailed(tr("Не удалось подтвердить задание"),
@@ -320,15 +375,24 @@ void TaskService::confirmTask(const QString &taskId, const QString &scannedCode,
             return;
         }
 
-        emit taskConfirmed(taskId, object.value(QStringLiteral("moved")).toInt(actualQuantity),
-                           false, {});
+        if (object.value("task").toVariant().toString() != taskId
+            || object.value("moved").toInt(-1) != actualQuantity) {
+            emit operationFailed(tr("Проведение не подтверждено"), tr("Сверьте очередь и журнал перед повтором."));
+            return;
+        }
+        emit taskConfirmed(taskId, actualQuantity, false, {});
     });
 }
 
-void TaskService::cancelTask(const QString &taskId)
+void TaskService::cancelTask(const Task &task)
 {
-    QNetworkReply *reply = m_api->post(
-        QStringLiteral("tasks/%1/cancel").arg(encodedId(taskId)), QJsonObject());
+    const QString taskId = task.id;
+    if (!validUid(task.uid)) {
+        emit operationFailed(tr("Задание устарело"), tr("Обновите очередь и выберите задание заново."));
+        return;
+    }
+    QNetworkReply *reply = m_api->taskRequest(
+        QStringLiteral("tasks/%1/cancel").arg(encodedId(taskId)), QJsonObject(), task.uid);
     connect(reply, &QNetworkReply::finished, this, [this, reply, taskId, generation = m_api->serverGeneration()] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
@@ -346,15 +410,26 @@ void TaskService::cancelTask(const QString &taskId)
             emit operationFailed(tr("Не удалось отменить задание"), error);
             return;
         }
+        if (!object.value("ok").toBool() || !object.value("already").isBool()
+            || object.value("status").toString() != QStringLiteral("cancelled")
+            || object.value("task").toVariant().toString() != taskId) {
+            emit operationFailed(tr("Отмена не подтверждена"), tr("Проверьте очередь перед повтором."));
+            return;
+        }
         emit taskCancelled(taskId, object.value(QStringLiteral("already")).toBool(false),
                            object.value(QStringLiteral("message")).toString());
     });
 }
 
-void TaskService::deleteTask(const QString &taskId)
+void TaskService::deleteTask(const Task &task)
 {
+    const QString taskId = task.id;
+    if (!validUid(task.uid)) {
+        emit operationFailed(tr("Задание устарело"), tr("Обновите очередь и выберите задание заново."));
+        return;
+    }
     const quint64 generation = m_api->serverGeneration();
-    QNetworkReply *reply = m_api->deleteResource(QStringLiteral("tasks/%1").arg(encodedId(taskId)));
+    QNetworkReply *reply = m_api->taskRequest(QStringLiteral("tasks/%1").arg(encodedId(taskId)), {}, task.uid, true);
     connect(reply, &QNetworkReply::finished, this, [this, reply, taskId, generation] {
         reply->deleteLater();
         if (generation != m_api->serverGeneration())
@@ -386,6 +461,12 @@ LogService::LogService(ApiClient *api, QObject *parent)
     : QObject(parent)
     , m_api(api)
 {
+    connect(m_api, &ApiClient::sessionChanged, this, [this] {
+        ++m_sessionRevision;
+        m_logLoading.reset();
+        emit logLoaded({});
+        loadLog();
+    });
 }
 
 void LogService::loadLog(RefreshMode mode)
@@ -402,9 +483,10 @@ void LogService::loadLog(RefreshMode mode)
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("limit"), QStringLiteral("100"));
     QNetworkReply *reply = m_api->get(QStringLiteral("log"), query);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, generation] {
+    const quint64 sessionRevision = m_sessionRevision;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation, sessionRevision] {
         reply->deleteLater();
-        if (generation != m_api->serverGeneration())
+        if (sessionRevision != m_sessionRevision || generation != m_api->serverGeneration())
             return;
         m_logLoading.reset();
         if (m_logRefreshPending) {

@@ -50,12 +50,14 @@ QListWidget#Navigation::item:hover {
     color: #1F1F1F;
 }
 
+QPushButton#employeesButton:checked,
 QListWidget#Navigation::item:selected {
     background-color: transparent;
     border-color: #E6B5B5;
     color: #C62828;
 }
 
+QPushButton#employeesButton:checked:focus,
 QListWidget#Navigation::item:selected:focus {
     border-color: #C62828;
 }

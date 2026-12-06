@@ -21,8 +21,10 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(QWidget *parent = nullptr);
 
+    void addEmployeesPage(QWidget *page);
     void addPage(const QString &title, QWidget *page);
     void setCurrentPage(int index);
+    void setDataFreshness(const QString &text);
     void showStatusMessage(const QString &message, int timeout = 5000);
 
 signals:
@@ -38,7 +40,7 @@ private:
     void positionStatusMessage();
     void fadeStatusMessage(bool visible);
     void finishStatusFade(bool visible);
-    void updateThemeButton();
+    void updateIcons();
     void updateLogo();
     void updateSidebarForWidth(int width);
     void setSidebarCompact(bool compact, bool animate);
@@ -46,6 +48,7 @@ private:
 
     QListWidget *m_navigation = nullptr;
     QStackedWidget *m_stack = nullptr;
+    QLabel *m_dataFreshness = nullptr;
     QLabel *m_statusMessage = nullptr;
     QTimer *m_statusTimeout = nullptr;
     QGraphicsOpacityEffect *m_statusOpacity = nullptr;
@@ -53,6 +56,8 @@ private:
     int m_statusDuration = 0;
     QLineEdit *m_search = nullptr;
     QPushButton *m_themeButton = nullptr;
+    QPushButton *m_employeesButton = nullptr;
+    QWidget *m_employeesContainer = nullptr;
     QPushButton *m_settingsButton = nullptr;
     QPushButton *m_sidebarToggle = nullptr;
     QFrame *m_sidebar = nullptr;

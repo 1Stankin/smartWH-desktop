@@ -14,6 +14,8 @@ public:
     explicit JournalPage(QWidget *parent = nullptr);
 
     void setEntriesModel(LogTableModel *model);
+    QString selectedEntryId() const;
+    void selectEntry(const QString &id);
     void setSummary(int count);
 
 private:
