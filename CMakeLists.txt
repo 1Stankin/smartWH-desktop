@@ -9,6 +9,11 @@ set(CMAKE_AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(SMARTWH_ALLOW_LAN_HTTP "Allow unencrypted sign-in to private IPv4 addresses for local testing" OFF)
+if(SMARTWH_ALLOW_LAN_HTTP)
+    add_compile_definitions(SMARTWH_ALLOW_LAN_HTTP)
+endif()
+
 if(MSVC)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
 endif()

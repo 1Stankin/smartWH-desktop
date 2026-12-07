@@ -46,7 +46,10 @@ void AccountDialog::updateForm()
     m_ui->memberPanel->setVisible(member);
     const bool allowed = m_api->canSendCredentials();
     m_ui->guestPanel->setEnabled(!m_busy && allowed);
-    m_ui->httpWarning->setVisible(!member && m_api->usesRemoteHttp());
+    const bool remoteHttp = m_api->usesRemoteHttp();
+    if (remoteHttp && allowed)
+        m_ui->httpWarning->setText(tr("HTTP не шифрует пароль и токен сеанса. Входите только в доверенной сети с тестовой учётной записью."));
+    m_ui->httpWarning->setVisible(!member && remoteHttp);
     m_ui->serverAddress->setText(tr("Сервер: %1").arg(m_api->serverAddress()));
     m_ui->memberPanel->setEnabled(!m_busy);
     m_ui->buttons->setEnabled(!m_busy);
@@ -54,7 +57,7 @@ void AccountDialog::updateForm()
     m_ui->identity->setText(tr("%1 (%2) · %3\nСеанс активен до %4")
         .arg(m_api->accountName(), m_api->accountLogin(), role,
              m_api->sessionExpiry().toLocalTime().toString(QStringLiteral("dd.MM.yyyy HH:mm"))));
-    if (!allowed && !m_api->usesRemoteHttp())
+    if (!allowed && !remoteHttp)
         showStatus(tr("В настройках укажите HTTP- или HTTPS-адрес сервера без логина, пароля, параметров и фрагмента."));
 }
 

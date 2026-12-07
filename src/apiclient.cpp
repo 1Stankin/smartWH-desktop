@@ -49,8 +49,24 @@ bool ApiClient::canSendCredentials() const
     if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
         || url.hasFragment() || url.hasQuery())
         return false;
-    return url.scheme() == QStringLiteral("https")
-        || (url.scheme() == QStringLiteral("http") && !usesRemoteHttp());
+    if (url.scheme() == QStringLiteral("https"))
+        return true;
+    if (url.scheme() != QStringLiteral("http"))
+        return false;
+    if (!usesRemoteHttp())
+        return true;
+#ifdef SMARTWH_ALLOW_LAN_HTTP
+    // Only accept literal RFC 1918 addresses. QUrl also normalizes abbreviated and octal IPv4.
+    const QHostAddress ip(url.host());
+    if (ip.protocol() != QAbstractSocket::IPv4Protocol
+        || m_baseUrl.section(QLatin1Char('/'), 2, 2) != url.authority())
+        return false;
+    return ip.isInSubnet(QHostAddress(QStringLiteral("10.0.0.0")), 8)
+        || ip.isInSubnet(QHostAddress(QStringLiteral("172.16.0.0")), 12)
+        || ip.isInSubnet(QHostAddress(QStringLiteral("192.168.0.0")), 16);
+#else
+    return false;
+#endif
 }
 
 bool ApiClient::usesRemoteHttp() const

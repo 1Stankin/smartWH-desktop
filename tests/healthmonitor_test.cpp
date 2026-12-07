@@ -143,6 +143,30 @@ private slots:
         }
     }
 
+    void privateHttpAddressPolicy()
+    {
+        AppConfig config;
+        for (const auto *url : {"http://10.1.2.3", "http://172.16.0.1:8000",
+                                "http://172.31.255.254/api", "http://192.168.31.77:8000/"}) {
+            config.setBaseUrl(url);
+            ApiClient api(&config);
+            QVERIFY(api.usesRemoteHttp());
+#ifdef SMARTWH_ALLOW_LAN_HTTP
+            QVERIFY2(api.canSendCredentials(), url);
+#else
+            QVERIFY2(!api.canSendCredentials(), url);
+#endif
+        }
+        for (const auto *url : {"http://172.15.255.255", "http://172.32.0.1", "http://192.169.1.1",
+                                "http://8.8.8.8", "http://192.168.0.1.example.org", "http://10.1",
+                                "http://192.168.0.01", "http://user@192.168.0.1", "http://10.1.2.3?x",
+                                "http://10.1.2.3#x", "http://[::ffff:192.168.1.2]"}) {
+            config.setBaseUrl(url);
+            ApiClient api(&config);
+            QVERIFY2(!api.canSendCredentials(), url);
+        }
+    }
+
     void sessionExpiresWithoutAnotherApiCall()
     {
         AppConfig config;

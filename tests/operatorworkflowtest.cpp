@@ -429,6 +429,43 @@ private slots:
         QVERIFY(!api.signedIn());
     }
 
+    void privateHttpLogin()
+    {
+        WarehouseServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        AppConfig config;
+        config.setBaseUrl("http://192.168.31.77:8000");
+        ApiClient api(&config);
+        auto *network = api.findChild<QNetworkAccessManager *>();
+        QVERIFY(network);
+        network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", server.serverPort()));
+        AccountDialog dialog(&api);
+        dialog.show();
+        auto *login = dialog.findChild<QLineEdit *>("accountLogin");
+        auto *password = dialog.findChild<QLineEdit *>("accountPassword");
+        auto *submit = dialog.findChild<QPushButton *>("accountSubmit");
+        auto *warning = dialog.findChild<QLabel *>("httpWarning");
+        QVERIFY(login && password && submit && warning);
+        QVERIFY(warning->isVisible());
+#ifdef SMARTWH_ALLOW_LAN_HTTP
+        QVERIFY(login->isEnabled() && password->isEnabled() && submit->isEnabled());
+        QVERIFY(warning->text().contains("не шифрует"));
+        login->setText("tester");
+        password->setText("test-only-password");
+        submit->click();
+        QTRY_VERIFY(api.signedIn());
+        QCOMPARE(server.requests.value("/auth/login"), 1);
+        QCOMPARE(server.loginBody.value("login").toString(), QStringLiteral("tester"));
+        QCOMPARE(server.loginBody.value("password").toString(), QStringLiteral("test-only-password"));
+        auto *reply = api.get("log");
+        QTRY_VERIFY(reply->isFinished());
+        QCOMPARE(reply->request().rawHeader("Authorization"), QByteArray("Bearer test-session"));
+        reply->deleteLater();
+#else
+        QVERIFY(!login->isEnabled() && !password->isEnabled() && !submit->isEnabled());
+#endif
+    }
+
     void localAndHttpsLoginDoNotWarn()
     {
         for (const auto *address : {"http://127.0.0.1:8000", "http://localhost", "http://[::1]",
